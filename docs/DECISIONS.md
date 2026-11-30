@@ -440,3 +440,13 @@ training rows got mean-filled Elo; val/test were unaffected). Fix: Elo is comput
 play-by-play's own game results, so codes are consistent by construction, and the run
 aborts if Elo coverage < 99.9% on any split. The first S7 run was stopped and is
 discarded; no S7 numbers from it were reported.
+
+**D53. Differentiable Elo (proposed; gated on S7).** Elo updates are differentiable
+(sigmoid expectation, linear update, log margin multiplier), so K, HFA, season
+regression and scale can be learned by unrolling ratings through games in date order
+(week-batched, ~550 steps; truncated BPTT at season boundaries; gradient clipping).
+Causality is preserved: ratings use prior games only. Parameters are fit on train
+seasons; val/test ratings are run forward on realized results. Plan, judged on val:
+(1) fit the 4 constants to pregame log loss on train; (2) Elo as a WP-MLP input,
+trained jointly; (3) an "Elo-RNN" with a vector team state and a learned update rule.
+Proceed only if S7 shows Elo carries signal in the no-Vegas model.

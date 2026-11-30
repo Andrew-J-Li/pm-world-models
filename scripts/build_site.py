@@ -34,7 +34,7 @@ def page(fn, body, script=""):
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
 <link rel="stylesheet" href="style.css">
-<nav class="top"><div class="in"><a class="brand" href="index.html">{BRAND}</a>{nav}</div></nav>
+<nav class="top"><div class="in"><a class="brand" href="index.html">{BRAND}</a><div class="links">{nav}</div></div></nav>
 <main class="wrap">
 {body}
 <footer>{FOOT}</footer>
