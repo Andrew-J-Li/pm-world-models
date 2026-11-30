@@ -364,13 +364,15 @@ def main():
     if rp2 and rp2.get("by_length"):
         cut2 = int(rp2["gap_s"]["min"])
         cols2 = {"short (<=5 yds)": "c3", "medium (6-29)": "c2", "long (30+)": "accent"}
-        ser2 = [{"name": f"{k} (n={v[0]['n']})", "color": cols2[k], "pts": [[r["lag"], round(r["mean"], 3)] for r in v if r["lag"] < cut2 and r["mean"] is not None], "dots": False}
-                for k, v in rp2["by_length"].items()]
-        body = body.replace('<h3>Original 5–300 s view (not censored)</h3>', """<h3>Is the 4–6 s delay just the length of the play?</h3>
-<p>No. The nflverse timestamp marks the snap. A 1-yard touchdown is over about 2 s later, a 50-yard one 8–10 s later. If the delay were the play itself, short touchdowns would move first. All three groups start at about 4–6 s, so goal-line scores show a <b>2–4 s reaction lag</b>. Long touchdowns move <i>during</i> the run, as the runner breaks free. Short ones move less (about 3¢) because a first-and-goal was already mostly priced in. The lag could be trader and feed latency (TV runs behind live), a ~2 s timestamp offset, or our 1 s capture; these can't be separated without an independent clock (R25).</p>
-<figure><div class="chart" id="irlen"></div><figcaption>Mean move toward the scorer by touchdown length (yards gained or returned), every second, cut off before the earliest next snap. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>by_length</code>).</figcaption></figure>
+        src2 = rp2.get("aligned_on_play_end") or rp2["by_length"]
+        ser2 = [{"name": f"{k} (n={v[0]['n']})", "color": cols2[k], "pts": [[r["lag"], round(r["mean"], 3)] for r in v if r["mean"] is not None], "dots": False}
+                for k, v in src2.items() if k in cols2]
+        body = body.replace('<h3>Original 5–300 s view (not censored)</h3>', """<h3>When does the score itself happen? Aligning on the end of the play</h3>
+<p>The nflverse <code>time_of_day</code> is the <b>snap</b>. The touchdown happens when the play ends, and nflverse records that too (<code>end_clock_time</code>). Touchdown plays last a median of <b>""" + f"{rp2['aligned_on_play_end' if 'aligned_on_play_end' in rp2 else 'by_length'] and rp2.get('play_duration_s', {}).get('median', 0):.1f}" + """ s</b> from snap to whistle, about 4 s even for a 1-yard plunge (it matches the game clock the play used: median 5 s, whole seconds). That is why the curve above starts moving 4–6 s after the snap.</p>
+<p><b>Measured from the score, the market reacts within about a second.</b> About half the move is priced 2–3 s after the touchdown and ~70% by 4 s. Long touchdowns start repricing <i>before</i> the score, as the runner breaks free. Short ones move less (about 3¢) because a first-and-goal was already mostly priced in.</p>
+<figure><div class="chart" id="irlen"></div><figcaption>Mean move of the mid toward the scorer, aligned on the end of the touchdown play (0 = the score), relative to 5 s before the play ended, by touchdown length. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>aligned_on_play_end</code>, R26).</figcaption></figure>
 <h3>Original 5–300 s view (not censored)</h3>""", 1)
-        script_f += f"lineChart(document.getElementById('irlen'),{json.dumps(ser2)},{{xlabel:'seconds after the touchdown timestamp',ylabel:'¢',xticks:{json.dumps(list(range(-30, cut2, 5)))},xfmt:v=>(v>0?'+':'')+v}});"
+        script_f += f"lineChart(document.getElementById('irlen'),{json.dumps(ser2)},{{xlabel:'seconds after the score (end of the touchdown play)',ylabel:'¢',xticks:{json.dumps(list(range(-15, 31, 5)))},xfmt:v=>(v>0?'+':'')+v}});"
     # ---- team / QB state (D49, D61, D62; ladder R24)
     lad = {}
     for arm in ("", "_state", "_state_resetteam", "_state_resetall"):

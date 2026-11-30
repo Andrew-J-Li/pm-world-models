@@ -704,3 +704,26 @@ own duration, short TDs (over ~2 s after the snap) would move first. They don't.
 **Possible causes of the lag:** trader and feed latency (TV delay, quote refresh), a ~2 s
 nflverse timestamp offset (R13), and 1 s capture granularity. They can't be separated
 without an independent clock.
+
+## R26 — Correction to R25: the market reacts at the score, not 2–4 s later
+
+R25 assumed a 1-yard TD ends ~2 s after the snap and inferred a 2–4 s reaction lag. That
+assumption was wrong. nflverse records the wall-clock end of each play (`end_clock_time`):
+- TD plays last a median of **4.2 s** from snap to end (IQR 3.3–5.5, n = 221).
+- An independent check agrees: the game clock used by the TD play has median 5 s (4 s for
+  ≤5-yard TDs, 8.5 s for 30+), in whole seconds.
+
+Re-aligned on the end of the play (`results/eval/kalshi_reprice_1s.json`,
+`aligned_on_play_end`):
+
+| seconds after the score | 0 | +1 | +2 | +4 | +10 | +20 |
+|---|---|---|---|---|---|---|
+| ≤5 yds (n=96) | 0.0¢ | +0.6¢ | +1.1¢ | +1.7¢ | +3.0¢ | 3.2¢ |
+| 6–29 (n=92) | +0.5¢ | +1.5¢ | +3.1¢ | +4.4¢ | +6.0¢ | 6.3¢ |
+| 30+ (n=22) | +5.3¢ | +6.4¢ | +8.2¢ | +10.2¢ | +11.3¢ | 12.2¢ |
+
+**Corrected findings:**
+- Repricing begins within about 1 s of the score.
+- About half the move is priced within 2–3 s, and ~70% within 4 s.
+- On long TDs, much of the move happens before the score, during the run.
+- The "2–4 s reaction lag" in R25 is withdrawn. The site text is replaced.

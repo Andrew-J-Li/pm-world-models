@@ -38,7 +38,8 @@ def split_codes(code, teams):
 
 def main():
     pbp = F.load_pbp([2026], columns=["game_id", "play_id", "home_team", "away_team", "time_of_day", "touchdown",
-                                      "td_team", "play_type", "desc", "result", "yards_gained", "return_yards"])
+                                      "td_team", "play_type", "desc", "result", "yards_gained", "return_yards", "end_clock_time",
+                                      "game_seconds_remaining"])
     teams = set(pbp["home_team"].unique().to_list())
     q = pd.read_parquet(QUOTES)
     q["event"] = q["ticker"].str.rsplit("-", n=1).str[0]
@@ -108,7 +109,31 @@ def main():
             v = v[np.isfinite(v)]
             rr.append({"lag": L, "mean": float(v.mean()) if len(v) else None, "se": float(v.std(ddof=1) / np.sqrt(len(v))) if len(v) > 1 else None, "n": int(len(v))})
         by_len[lab] = rr
-    rep = {"by_length": by_len, "n_td": int(len(td)), "games": int(td.game_id.nunique()),
+    # R26: align on the END of the TD play (nflverse end_clock_time = wall clock when the play ended,
+    # i.e. when the score happened) instead of the snap; cross-checked against game-clock duration
+    td["end_ms"] = pd.to_datetime(td.end_clock_time, utc=True, format="ISO8601", errors="coerce").astype("int64") // 1_000_000
+    td.loc[td.end_clock_time.isna(), "end_ms"] = np.nan
+    td["play_s"] = (td.end_ms - td.t_ms) / 1000
+    ok_end = td.end_ms.notna().values & (td.play_s.values > 0) & (td.play_s.values < 30)
+    base_e = np.array([mid_at(k, np.array([int(t) - 5000]))[0] if o else np.nan for k, t, o in zip(td.ticker, td.end_ms.fillna(0), ok_end)])
+    LAG_E = list(range(-15, 31))
+    DE = np.full((len(td), len(LAG_E)), np.nan)
+    for r_, (k, t, o) in enumerate(zip(td.ticker, td.end_ms.fillna(0), ok_end)):
+        if o:
+            DE[r_] = (mid_at(k, int(t) + np.array(LAG_E) * 1000) - base_e[r_]) * td.sign.values[r_] * 100
+    end_curve = {}
+    for lab, sel in (("all", np.ones(len(td), bool)), ("short (<=5 yds)", ylen <= 5), ("medium (6-29)", (ylen > 5) & (ylen < 30)), ("long (30+)", ylen >= 30)):
+        rr = []
+        for j, L in enumerate(LAG_E):
+            v = DE[sel & ok_end, j]
+            v = v[np.isfinite(v)]
+            rr.append({"lag": L, "mean": float(v.mean()) if len(v) else None, "se": float(v.std(ddof=1) / np.sqrt(len(v))) if len(v) > 1 else None, "n": int(len(v))})
+        end_curve[lab] = rr
+    clock_dur = None
+    rep = {"aligned_on_play_end": end_curve,
+           "play_duration_s": {"median": float(np.nanmedian(td.play_s[ok_end])), "p25": float(np.nanpercentile(td.play_s[ok_end], 25)),
+                               "p75": float(np.nanpercentile(td.play_s[ok_end], 75)), "n": int(ok_end.sum())},
+           "by_length": by_len, "n_td": int(len(td)), "games": int(td.game_id.nunique()),
            "gap_s": {"min": float(gap.min()), "p10": float(np.percentile(gap, 10)), "median": float(np.median(gap)),
                      "p90": float(np.percentile(gap, 90)), "share_lt_30": float((gap < 30).mean()),
                      "share_lt_60": float((gap < 60).mean())},
@@ -118,6 +143,9 @@ def main():
     json.dump(rep, open(OUT, "w"), indent=1)
     print("GAP", rep["gap_s"], rep["next_play_types"])
     print("PRE_NEXT", rep["pre_next_play_move_cents"])
+    print("PLAYDUR", rep["play_duration_s"])
+    for lab, rr in end_curve.items():
+        print("END", lab, "n", rr[0]["n"], {r["lag"]: round(r["mean"], 2) for r in rr if r["lag"] in (-10, -4, -2, -1, 0, 1, 2, 3, 4, 6, 10, 20)})
     for lab, rr in by_len.items():
         print("LEN", lab, "n", rr[0]["n"], {r["lag"]: round(r["mean"], 2) for r in rr if r["lag"] in (0, 2, 4, 6, 8, 10, 12, 15, 20, 30)})
     for r in rows:
