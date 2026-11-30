@@ -648,3 +648,39 @@ is before any later play**, and the censored and uncensored curves are identical
 Beyond about 45 s the censored sample shrinks to TDs with long gaps (e.g. reviews), so
 those values (+8–11¢) are selection-biased and not shown. The old 5-second table's
 +30 value was not contaminated.
+
+## R24 — SOTA ladder, round 9 (D65 schedule: cosine LR + patience 8), val 2023
+
+`results/eval/ladder_v2_s{seed}_mt_flip_novegas{arm}_cos.json`. The comparator is the
+no-market MLP (val 0.4723). This supersedes the R21 first pass.
+
+| rung | arm | seeds | mean |
+|---|---|---|---|
+| 1 | S5 v2, no market, no state | 0.4672 / 0.4697 / 0.4697 | 0.4689 |
+| 2 | + clock | 0.4680 / 0.4686 / 0.4686 | 0.4684 |
+| 3A | + team/QB state, ⅔ offseason carryover | 0.4633 / 0.4697 / 0.4621 | **0.4650** |
+| 3B | team state reset each season | 0.4735 / 0.4769 / 0.4730 | 0.4745 |
+| 3C | team + QB reset | 0.4785 / 0.4821 / 0.4766 | 0.4791 |
+| 4 | 3A + no-market EMA JEPA init | 0.4667 / 0.4634 / 0.4642 | 0.4648 |
+
+**Schedule fix:** the old schedule stopped too early (rung 1 improved 0.4801 → 0.4689).
+Every arm now trains 13–30 epochs. The S5 v2 base alone now beats the no-market MLP on val
+(0.4689 vs 0.4723).
+
+**Clock:** −0.0005, below any detectable effect. Not adopted (consistent with R12).
+
+**Current state (3A):** −0.0039 vs rung 1. Seeds 0 and 2 improve by 0.004–0.008; seed 1
+ties. Adopted.
+
+**Carryover (D62) is decisive:**
+- A (0.4650) < B (0.4745) < C (0.4791), on 3/3 seeds.
+- Resetting to league average is *worse than having no state at all* (B and C > rung 1).
+  An early-season estimate built from a few games, without the prior, adds noise.
+
+**JEPA init (4):** −0.0002 vs 3A, a tie. Not adopted, since it adds a pretraining dependency
+for no gain.
+
+**Ladder decision (val only):** the SOTA candidate is rung 3A, i.e. S5 v2 (no market) +
+current team/QB state with ⅔ carryover. It also includes the clock features, which come
+with the state set. Next: the history ablation (D67) and injuries (D68) on top of 3A; then
+one Holm-corrected test vs the no-market MLP.
