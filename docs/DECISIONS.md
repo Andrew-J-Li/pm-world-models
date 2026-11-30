@@ -379,3 +379,17 @@ framework, adopted before S1 test results).**
 - **Residual target candidate for S5:** win outcome relative to the pregame
   spread-implied WP (available 1999+). Kalshi-mid residuals are not trainable
   (49 games).
+
+**D48. S6 clock-state ablation (user request; pre-registered).**
+- **Feature:** `clock_stopped` (causal proxy from the preceding pbp row in the same game).
+  It is 1 if that row was a timeout, incomplete pass, spike, score, accepted penalty,
+  or possession change, or a new quarter started, or the two-minute warning was
+  crossed, or the play went out of bounds inside the last 2:00 of the 1st half / last
+  5:00 of the 4th. Plus `clock_stopped_late` = clock_stopped × (half_seconds_remaining ≤ 300).
+- **Proxy validation (must pass before results count):** median game-clock seconds
+  elapsed between consecutive snaps must separate clearly (running ≫ stopped) on 2023.
+- **Test:** features MLP (D37 config, same subsample and seed) with vs without the two
+  features. Train 1999–2022, early stop 2023, test 2024–25 once, paired game
+  bootstrap.
+  - *Primary:* overall Δ log loss (expected < MDE ≈ 0.008).
+  - *Secondary:* Q4/OT states with |score diff| ≤ 8.

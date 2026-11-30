@@ -47,8 +47,40 @@ def load_pbp(seasons, base=DRIVE_DIR, columns=None):
     return pl.concat(frames, how="diagonal_relaxed")
 
 
+CLOCK_FEATURES = ["clock_stopped", "clock_stopped_late"]
+
+
+def add_clock_features(pbp: pl.DataFrame) -> pl.DataFrame:
+    """D48: causal proxy for whether the game clock is stopped at this snap, from the
+    preceding pbp row of the same game (rows include timeouts / quarter ends)."""
+    df = pbp.sort(["game_id", "play_id"])
+    prev = lambda c: pl.col(c).shift(1).over("game_id")
+    late_window = ((prev("qtr") == 2) & (prev("half_seconds_remaining") <= 120)) |                   ((prev("qtr") >= 4) & (prev("game_seconds_remaining") <= 300))
+    stopped = (
+        (prev("timeout").fill_null(0) == 1)
+        | prev("play_type").is_null()                                   # timeout / admin rows
+        | (prev("incomplete_pass").fill_null(0) == 1)
+        | (prev("qb_spike").fill_null(0) == 1)
+        | (prev("touchdown").fill_null(0) == 1)
+        | (prev("field_goal_result").fill_null("") == "made")
+        | (prev("safety").fill_null(0) == 1)
+        | (prev("penalty").fill_null(0) == 1)
+        | prev("play_type").is_in(["kickoff", "punt", "extra_point", "field_goal"])
+        | (prev("posteam") != pl.col("posteam")).fill_null(True)          # possession change
+        | (prev("qtr") != pl.col("qtr")).fill_null(True)                  # new quarter / first play
+        | ((prev("half_seconds_remaining") > 120) & (pl.col("half_seconds_remaining") <= 120))  # 2-min warning
+        | ((prev("out_of_bounds").fill_null(0) == 1) & late_window)
+    )
+    return df.with_columns(
+        clock_stopped=stopped.cast(pl.Int8),
+        clock_stopped_late=(stopped & (pl.col("half_seconds_remaining") <= 300)).cast(pl.Int8),
+    )
+
+
 def build_state(pbp: pl.DataFrame) -> pl.DataFrame:
     """One row per pre-snap state with features, label and ids."""
+    if "incomplete_pass" in pbp.columns and "timeout" in pbp.columns:
+        pbp = add_clock_features(pbp)
     df = pbp.filter(
         pl.col("play_type").is_in(list(PLAY_TYPES))
         & pl.col("game_seconds_remaining").is_not_null()
@@ -75,7 +107,7 @@ def build_state(pbp: pl.DataFrame) -> pl.DataFrame:
         spread_x_time_frac=pl.col("spread_line") * t / 3600,
         label=(pl.col("result") > 0).cast(pl.Int8),
     )
-    keep = ["game_id", "play_id", "season", "week", "time_of_day", "label"] + FEATURES
+    keep = ["game_id", "play_id", "season", "week", "time_of_day", "label"] + FEATURES +         [c for c in CLOCK_FEATURES if c in df.columns]
     return df.select(keep).drop_nulls(subset=FEATURES)
 
 
