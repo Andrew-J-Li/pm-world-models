@@ -68,10 +68,9 @@ function drawStrip(t) {
   });
   el('rect', {x: X(t) - bw / 2 - 2, y: 128, width: bw + 4, height: 34, fill: 'none', stroke: 'var(--neg)', 'stroke-width': 2}, strip);
   H.forEach(k => { if (t + k < N) {
-    el('path', {d: `M${X(t + k)} 124 l-4 -8 h8 z`, fill: 'var(--neg)'}, strip);
-    el('text', {x: X(t + k), y: 110, 'text-anchor': 'middle'}, strip).textContent = '+' + k; } });
+    el('path', {d: `M${X(t + k)} 124 l-4 -8 h8 z`, fill: 'var(--neg)'}, strip); } });
   el('text', {x: L, y: 196}, strip).textContent = 'seen by the encoder (plays ≤ t)';
-  el('text', {x: R, y: 196, 'text-anchor': 'end'}, strip).textContent = '▲ JEPA targets z(t+k)';
+  el('text', {x: R, y: 196, 'text-anchor': 'end'}, strip).textContent = '▲ JEPA targets z(t+k), k = 1, 2, 4, 8, 16, 32';
   el('text', {x: L, y: 14}, strip).textContent = `${HOME} score margin`;
   el('text', {x: R, y: 182, 'text-anchor': 'end'}, strip).textContent = `possession: dark = ${HOME}, light = ${AWAY}`;
 }
