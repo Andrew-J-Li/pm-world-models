@@ -143,3 +143,27 @@ finish** (after losing attempt 2 to Colab reclaiming an idle-looking GPU VM). Co
 disks are ephemeral and Drive can't be mounted unattended on new sessions, so the repo
 (JSON results) and Drive (checkpoints, via the Drive-mounted CPU session) are the
 durable stores.
+
+**D25. Data building runs in a subprocess, never in the notebook kernel.** The in-kernel
+fetch/build left ~7 GB resident in the kernel. With three training runs sharing the
+VM's 12.7 GB RAM, the kernel was OOM-killed, taking the keep-alive waiter with it (the
+training processes survived). The `setsid` keep-alive bug (D24 follow-up) is also
+fixed: `setsid` forks when its caller already leads a session, so `poll()` returned at
+once.
+
+**D26. Checkpoints are stored in Azure (`tape/nfl-research/ckpt/`), not Drive.** The
+Drive-mounted CPU session timed out from idleness, and remounting needs an interactive
+browser approval. The storage account is already used for `tape/nfl/`, is durable and
+costs cents. JSON results also go into the repo (`results/jepa/`). Local disk is only
+used for transit.
+
+**D27. Raw val prediction loss is not compared across methods.** The `none` control
+reached val prediction loss ≈ 0.0000 *because* it collapsed (per-dim std 0.010):
+collapsed targets are trivially predictable. Each method's latent has a different
+scale (VICReg std ≈ 1, EMA ≈ 0.05), so the analysis reports scale-normalized
+prediction error (MSE / target variance) and downstream probes instead.
+
+**D28. The Kalshi summary job was rewritten for speed and run detached.** The first
+attempt hit Azure run-command's 90-minute limit at 4,200 / 13,524 files (pure-Python
+JSON, plus 20k-element spread samples pickled between processes). Fix: orjson,
+2k-sample caps per file, launched with nohup.

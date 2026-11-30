@@ -126,13 +126,14 @@ def main():
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--ema", type=float, default=0.996)
+    ap.add_argument("--horizons", default="", help="comma list, e.g. 1 (default: all)")
     ap.add_argument("--action", action="store_true")
     ap.add_argument("--no_players", action="store_true")
     ap.add_argument("--eval_every", type=int, default=5)
     ap.add_argument("--tag", default=None)
     ap.add_argument("--max_games", type=int, default=0, help="smoke tests only")
     args = ap.parse_args(shlex.split(os.environ.get("JEPA_ARGS", "")))
-    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
+    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
     out_dir = f"{ROOT}/results/jepa"
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -148,7 +149,8 @@ def main():
         va = {k: v[:args.max_games // 4] for k, v in va.items()}
     model = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=args.reg,
                      d=args.d, layers=args.layers, action=args.action,
-                     use_players=not args.no_players, lam=args.lam, ema=args.ema).to(dev)
+                     use_players=not args.no_players, lam=args.lam, ema=args.ema,
+                     horizons=[int(x) for x in args.horizons.split(',')] if args.horizons else None).to(dev)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr,
                             weight_decay=0.05)
     n = len(tr["mask"])

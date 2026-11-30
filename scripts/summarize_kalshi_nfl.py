@@ -11,6 +11,12 @@ import csv
 import gzip
 import io
 import json
+
+try:
+    import orjson
+    _loads = orjson.loads
+except ImportError:
+    _loads = json.loads
 import re
 import statistics
 from collections import defaultdict
@@ -48,7 +54,7 @@ def upd(a, ts, hour, ticker, mtype, inner):
         a["notional"] += n * (p if inner.get("taker_side") == "yes" else 1 - p)
     elif mtype == "ticker":
         b, k = inner.get("yes_bid_dollars"), inner.get("yes_ask_dollars")
-        if b and k and len(a["spreads"]) < 200000:
+        if b and k and len(a["spreads"]) < 2000:  # per-blob sample; keeps IPC small
             a["spreads"].append(float(k) - float(b))
 
 
@@ -59,7 +65,7 @@ def process_blob(name):
     by_series, by_game = defaultdict(new_acc), defaultdict(new_acc)
     data = gzip.decompress(cc().download_blob(name).readall())
     for line in io.BytesIO(data):
-        rec = json.loads(line)
+        rec = _loads(line)
         msg = rec.get("msg") or {}
         inner = msg.get("msg") or {}
         t = inner.get("market_ticker")
@@ -89,7 +95,7 @@ def merge(dst, src):
         d["contracts"] += a["contracts"]
         d["notional"] += a["notional"]
         if len(d["spreads"]) < 200000:
-            d["spreads"].extend(a["spreads"][:20000])
+            d["spreads"].extend(a["spreads"][:2000])
 
 
 def finalize(a):
