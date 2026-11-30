@@ -79,7 +79,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 .hr .bar.ref { background: var(--ink); }
 .hr .bar.jepa { background: var(--c3); }
 .hr .bar.bad { background: var(--neg); }
-.hr .bar.clip { background: repeating-linear-gradient(90deg, var(--neg) 0 8px, #fff 8px 10px); }
+.hr .bar.clip { background-image: repeating-linear-gradient(90deg, transparent 0 8px, #fff 8px 10px) !important; }
 .hr .val { font-family: var(--mono); font-size: 13px; text-align: right; white-space: nowrap; }
 .hrows .axis { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 7em; gap: 12px; color: var(--muted); font-size: 12px; }
 .hrows .axis span:nth-child(2) { display: flex; justify-content: space-between; }
@@ -89,3 +89,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
   .hrows .axis { display: none; }
 }
 ol.steps li { margin-bottom: 8px; }
+.hr .bar.v, .sw.v, .legend i.sw.v { background: var(--accent); }
+.hr .bar.nv, .sw.nv, .legend i.sw.nv { background: var(--c2); }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: 0; }
+.legend i.sw { margin-right: 6px; }

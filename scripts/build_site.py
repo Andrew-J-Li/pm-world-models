@@ -294,24 +294,28 @@ def main():
     page("probes.html", body)
 
     # ================= win probability
-    rows_wp = [("nflfastR Vegas WP", "external model with the pregame spread; training seasons unverified", vegas["log_loss"], "ref"),
-               ("MLP · 19 features", "ours · best", mlp_feat["log_loss"], "ours"),
-               ("LightGBM · 19 features", "ours", m_r1["lightgbm"]["log_loss"], "ours"),
-               ("logistic regression", "ours", m_b["logreg"]["log_loss"], "ours"),
-               ("JEPA latent, SIGReg", "linear probe, mean of 3 seeds", st.mean(probe["SIGReg λ=1"]), "jepa"),
-               ("JEPA latent, untrained", "linear probe", rand_probe, "jepa"),
-               ("JEPA latent, collapsed", "linear probe, mean of 3 seeds", st.mean(probe["none"]), "jepa"),
-               ("MLP · no Vegas line", "ours, without spread/total", novegas_ll, "bad"),
-               ("nflfastR WP, no spread", "external model", m_r1["nflfastR_wp(ref,in-sample)"]["log_loss"], "bad"),
-               ("pregame spread only", "no game state", m_b["pregame_spread_only"]["log_loss"], "bad")]
-    wp_table = [[lab, f4(v), f"{v - vegas['log_loss']:+.4f}"] for lab, _, v, _ in rows_wp]
+    # class = Vegas usage: "v" uses the pregame spread/total (JEPA tokens include them), "nv" doesn't
+    rows_wp = [("nflfastR Vegas WP", "external model · training seasons unverified", vegas["log_loss"], "v"),
+               ("MLP · 19 features", "ours · best", mlp_feat["log_loss"], "v"),
+               ("LightGBM · 19 features", "ours", m_r1["lightgbm"]["log_loss"], "v"),
+               ("logistic regression", "ours", m_b["logreg"]["log_loss"], "v"),
+               ("JEPA latent, SIGReg", "linear probe, mean of 3 seeds", st.mean(probe["SIGReg λ=1"]), "v"),
+               ("JEPA latent, untrained", "linear probe", rand_probe, "v"),
+               ("JEPA latent, collapsed", "linear probe, mean of 3 seeds", st.mean(probe["none"]), "v"),
+               ("MLP · 19 features minus 3", "ours · spread, total, interaction removed", novegas_ll, "nv"),
+               ("nflfastR WP", "external model", m_r1["nflfastR_wp(ref,in-sample)"]["log_loss"], "nv"),
+               ("pregame spread only", "no game state", m_b["pregame_spread_only"]["log_loss"], "v")]
+    wp_table = [[f'<span class="sw {c}"></span>{lab}', f4(v), f"{v - vegas['log_loss']:+.4f}"] for lab, _, v, c in rows_wp]
+    legend = ('<div class="legend"><span><i class="sw v"></i>uses the pregame betting line (spread and total)</span>'
+              '<span><i class="sw nv"></i>no betting-line inputs</span></div>')
     body = head("Win probability · test 2024–25, evaluated once", "Every model is worse than the Vegas-anchored reference",
                 "Same 90,913 plays and 569 games for every row. The label is always the real result.")
-    body += f"""<figure>{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
+    body += f"""<figure>{legend}{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
 <h2>What "nflfastR Vegas WP" is</h2>
 <p>It is not betting odds. It is the per-play output of nflfastR's own win-probability model (gradient-boosted trees), which takes the pregame closing spread as an input and fades it as the game goes on. It is stored in the play-by-play as <code>vegas_home_wp</code>. Its training seasons are <b>not documented in the data</b>, so they may overlap our test seasons. Either way, on these plays it beats every model here. Our best, the features MLP, trails it by {mlp_feat['log_loss']-vegas['log_loss']:.4f} (Brier {mlp_feat['brier']:.4f} vs {vegas['brier']:.4f}). The paired CI for that gap is still to be computed; the comparison's minimum detectable effect is about 0.008.</p>
 <h2>All rows</h2>
-{table(["model", "test log loss", "Δ vs nflfastR Vegas WP"], wp_table, hl=(1,))}
+{legend}{table(["model", "test log loss", "Δ vs nflfastR Vegas WP"], wp_table, hl=(1,))}
+<p>Every JEPA latent counts as using the betting line: the spread and total are part of each play token's state, so even the untrained encoder sees them.</p>
 <h2>What this says</h2>
 <p><b>The Vegas line does most of the work.</b> Removing it costs our MLP {novegas_ll-mlp_feat['log_loss']:.3f}, and nflfastR's own model loses about as much without it ({m_r1['nflfastR_wp(ref,in-sample)']['log_loss']:.4f}). Any trading claim therefore uses the no-Vegas model, because trading the market with the market's own pregame line is partly circular.</p>
 <p><b>The learned latents sit between the no-Vegas and with-Vegas models,</b> even though the JEPA tokens include the spread. They encode it less usefully than a plain feature does.</p>"""
