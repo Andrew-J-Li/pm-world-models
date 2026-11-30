@@ -780,3 +780,24 @@ Benchmark on 2023 run/pass plays (n = 35,474, 58.2% pass). Trees are trained on 
 **Follow-ups:**
 1. A nonlinear (tuned-MLP) pass probe on the latents vs the untrained control.
 2. Pre-snap formation (shotgun, no-huddle; personnel 2016–25) as a state input.
+
+## R29 — In-game injury state (D68): worse on validation, not adopted
+
+Rung 3A (no market, team/QB state ⅔ carryover, D65 schedule) ± injury state. Val 2023,
+`results/eval/ladder_v2_s*_mt_flip_novegas_state_inj_cos.json`.
+
+| arm | seeds | mean |
+|---|---|---|
+| rung 3A | 0.4633 / 0.4697 / 0.4621 | 0.4650 |
+| + injury state | 0.4690 / 0.4755 / 0.4659 | 0.4701 |
+
+Worse on 3/3 seeds (+0.004 to +0.006). **Not adopted** (D71 pools exclude it).
+
+**Not yet tested, but plausible causes:**
+- Reporting drift: injuries per game rise from ~1.6 (2005) to ~3.5 (2023), so the
+  validation season looks different from most training seasons.
+- 8 more inputs that are rarely non-zero, which invites overfitting.
+- Overlap: the QB-changed flag repeats the in-game QB switch already in the QB state.
+
+A targeted check (only the QB-changed flag; or text features only from 2016) could
+separate these, but isn't scheduled.
