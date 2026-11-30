@@ -336,3 +336,20 @@ Val: 0.4544 → 0.4524. Primary (overall) result: no detectable effect (MDE ≈ 
 as pre-registered. Secondary (late and close): directionally helpful, but the CI
 includes 0 (subset MDE ≈ 0.006), so this is suggestive, not established. The feature is
 kept for subsequent models (cheap, causal, validated).
+
+## R13 — Kalshi fundamentals (D45-A/B)
+
+`scripts/kalshi_fundamentals.py` → `results/eval/kalshi_fundamentals.json`. 49 games.
+
+- **Impulse response (TD, n=227).** Δ moneyline mid toward the scorer vs t−5 s:
+  −10 s −0.03¢, 0 s −0.01¢ (placebo flat), +5 s +0.99¢, +10 s +4.70¢, +20 s +5.92¢,
+  +30 s +6.08¢, +120 s +6.04¢. FG (n=170): about +1.4¢ by +10–20 s, flat placebo.
+  `time_of_day` marks the snap; the market reprices within ~20 s.
+- **Clock alignment (D45-B): passes.** The max-jump median offset is +2 s (criterion
+  ±10 s), but only 45% of TDs fall individually within ±10 s. The tail (IQR −96 to +8 s)
+  is the method picking the drive's big play. The flat placebo of the impulse response
+  is the stronger evidence.
+- **Cost wall:** half-spread 0.5¢ + taker fee 1–2¢ (rounded up) = 1.5–2.5¢ per side.
+- **Market calibration (7,850 in-game states):** log loss 0.546, ECE 0.062, apparent
+  overconfidence at 0.6–0.9. **Not interpretable yet:** 49 games with shared outcomes.
+  It needs a game-bootstrap CI and the same-states model comparison (backtest step).

@@ -165,6 +165,7 @@ def main():
     prow = [[f, f'{pc["2017"][f]:.2f}', f'{pc["2020"][f]:.2f}', f'{pc["2024"][f]:.2f}'] for f in
             ("offense_personnel", "defenders_in_box", "defense_man_zone_type", "defense_coverage_type", "was_pressure")]
     clock = fund["clock_offset_s"] if fund else None
+    irtd = fund["impulse_response"]["TD"] if fund else None
     body = head("Data", "Twenty-eight seasons of plays, four weeks of Kalshi",
                 "Everything the models see, with exact counts and coverage. Raw data stays in Azure and Google Drive.")
     body += f"""<div class="stats">
@@ -191,7 +192,7 @@ def main():
 <h2>Kalshi NFL extract by market type</h2>
 {table(["market type", "markets", "trades", "notional", "median spread ($)"], krows, hl=(0,))}
 <h2>Does nflverse's play clock line up with Kalshi?</h2>
-{(f"<p>Estimated from the largest moneyline jump around each touchdown: median offset <b>{clock['median']:+.0f} s</b> (IQR {clock['iqr'][0]:+.0f} to {clock['iqr'][1]:+.0f} s, {clock['n_td']} TDs; {clock['share_within_10s']:.0%} within ±10 s of the median).</p>") if clock else pending("Clock validation is running (D45-B). The backtest is trusted only if the median offset is within ±10 s.")}
+{(f"<p><b>Yes, on average.</b> The impulse response around {irtd['0']['n']} touchdowns is flat before the nflverse timestamp ({irtd['-10']['mean_cents']:+.2f}¢ at −10 s, {irtd['0']['mean_cents']:+.2f}¢ at 0) and moves after it ({irtd['10']['mean_cents']:+.1f}¢ by +10 s; see Fundamentals). A per-touchdown estimate from the largest nearby jump gives a median offset of <b>{clock['median']:+.0f} s</b>, inside the pre-registered ±10 s, but only {clock['share_within_10s']:.0%} of touchdowns individually. The tail (IQR {clock['iqr'][0]:+.0f} to {clock['iqr'][1]:+.0f} s) is that method catching the big play that set up the score, not clock drift.</p>") if clock else pending("Clock validation is running (D45-B). The backtest is trusted only if the median offset is within ±10 s.")}
 <p class="muted">Capture: 2026-09-15 20:35 UTC → 2026-10-09 19:59, plus 11-17 08:00 → 11-18 05:59 (no games). Polymarket's sports tape had no NFL markets.</p>"""
     page("data.html", body)
 
@@ -228,7 +229,8 @@ def main():
         cw = fund["cost_wall_cents"]
         body += f"""<figure><div class="chart" id="ir"></div><figcaption>Mean change in the moneyline mid toward the scoring team after a touchdown, in cents, relative to 5 s before the play's nflverse timestamp. Negative lags are a placebo.</figcaption></figure>
 {table(["price bucket", "half-spread ¢", "taker fee ¢", "total ¢"], [[c['mid'], c['half_spread_c'], c['fee_c'], c['total']] for c in cw])}
-<p>Market calibration on in-game states: log loss {fund['market_calibration']['log_loss']:.4f}, ECE {fund['market_calibration']['ece']:.3f} ({fund['market_calibration']['n_games']} games).</p>"""
+<p><b>Reading it.</b> The placebo is flat: nothing moves before the nflverse timestamp, which marks the snap. The market reprices over the next 5–20 s as the play happens and resolves. About {ir['10']['mean_cents']/ir['30']['mean_cents']:.0%} of the touchdown move is in by +10 s and essentially all of it by +20 s. A trader working from public play-by-play, seconds behind, can't win on speed; any edge has to come from the market mispricing the probability itself. Field goals move about {fund['impulse_response']['FG']['20']['mean_cents']:.1f}¢ with the same shape. Holding to settlement costs one side: a 0.5¢ half-spread plus a 1–2¢ fee.</p>
+<p>Market calibration on {fund['market_calibration']['n_states']:,} in-game states: log loss {fund['market_calibration']['log_loss']:.4f}, ECE {fund['market_calibration']['ece']:.3f}. <b>Caveat:</b> that is {fund['market_calibration']['n_games']} games, and every state in a game shares one outcome, so a handful of upsets can produce this apparent overconfidence. It is not evidence of mispricing until it has a game-bootstrap CI and a same-states comparison with a model (Kalshi page).</p>"""
         script_f = f"lineChart(document.getElementById('ir'),[{{name:'TD',color:'accent',pts:{json.dumps(pts)}}}],{{xlabel:'seconds after the play timestamp',ylabel:'¢'}});"
     else:
         body += pending("Running (D45-A): impulse response of the moneyline around touchdowns and field goals with a negative-lag placebo, market calibration, and the cost wall (fee + half-spread by price).")
