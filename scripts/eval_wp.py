@@ -20,7 +20,6 @@ import sys
 
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "lightgbm"], check=True)
 sys.path.insert(0, "/content")
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lightgbm as lgb  # noqa: E402
 import numpy as np  # noqa: E402
 import polars as pl  # noqa: E402

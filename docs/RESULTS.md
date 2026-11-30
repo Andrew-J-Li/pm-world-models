@@ -149,3 +149,15 @@ Seed noise reference (A2): EMA sd ≈ 0.0008.
 - **Action conditioning:** slightly better encoder (−0.0016, ~2 sd, single seed). The
   predictor gets the true play call, so the encoder doesn't have to encode a
   play-call distribution. It is weak evidence; I'd want seeds before claiming it.
+
+## R6 — Hybrid check on val (smoke test of `eval_wp.py`, EMA m=0.996 seed 0)
+
+Identical val plays (2023):
+- LightGBM (features): 0.4554
+- Linear probe on z: 0.4643
+- LightGBM (features + 32 PCs of z): 0.4581
+
+Paired game-bootstrap 95% CIs vs LightGBM: probe [−0.006, +0.022]; hybrid
+[−0.005, +0.011]. **The latent does not add measurable information beyond the hand
+features on val.** Note that the hybrid's early stopping also uses val, so if anything
+this is optimistic for the hybrid. Test results follow (R7).
