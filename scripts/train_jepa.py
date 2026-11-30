@@ -24,6 +24,7 @@ from nflwm.features import SPLITS  # noqa: E402
 ROOT = os.environ.get("NFLWM_ROOT", "/content/drive/MyDrive/pm-world-models")
 SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
 AMP = False
+AMP_DTYPE = None
 KEYS = ["state", "prev_cat", "prev_num", "prev_players", "act_cat", "act_players", "mask",
         "label", "teams"]
 
@@ -144,8 +145,12 @@ def main():
     np.random.seed(args.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     global AMP
-    # bf16 autocast only where supported natively (L4/A100); T4 runs fp32 (small model)
-    AMP = dev == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
+    # D56: bf16 on GPUs with native support (L4/A100); fp16 + GradScaler otherwise (T4);
+    # set NO_AMP=1 to force fp32 (rounds 1-3 ran fp32)
+    global AMP_DTYPE
+    AMP = dev == "cuda" and os.environ.get("NO_AMP") != "1"
+    AMP_DTYPE = torch.bfloat16 if (AMP and torch.cuda.is_bf16_supported(including_emulation=False)) else torch.float16
+    scaler = torch.amp.GradScaler("cuda", enabled=AMP and AMP_DTYPE == torch.float16)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     tr = load([s for s in SPLITS["train"] if s >= args.train_from], dev)
     va = load(SPLITS["val"], dev)
@@ -177,12 +182,14 @@ def main():
             b = batch_of(tr, perm[i * args.bs:(i + 1) * args.bs])
             if not args.action:
                 b.pop("act_cat"), b.pop("act_players")
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
+            with torch.autocast(dev, dtype=AMP_DTYPE or torch.bfloat16, enabled=AMP):
                 loss, logs = model.loss(b)
             opt.zero_grad(set_to_none=True)
-            loss.backward()
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             sched.step()
             model.update_ema()
             for k, v in logs.items():
@@ -190,7 +197,7 @@ def main():
         rec = {"epoch": ep + 1 if args.epochs else 0, "train": agg, "elapsed_s": time.time() - t0}
         if (ep + 1) % args.eval_every == 0 or ep == 0 or ep + 1 >= args.epochs:
             model.eval()
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
+            with torch.autocast(dev, dtype=AMP_DTYPE or torch.bfloat16, enabled=AMP):
                 zva = embed(model, va)
                 ztr = embed(model, tr)
             cpu = lambda d: {k: v.cpu() for k, v in d.items()}
@@ -201,7 +208,7 @@ def main():
             del ztr
             rec["rep_val"] = Mdl.rep_metrics(v_tab[0][torch.randperm(len(v_tab[0]), device=dev)[:20000]])
             # val prediction loss (no grad)
-            with torch.no_grad(), torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
+            with torch.no_grad(), torch.autocast(dev, dtype=AMP_DTYPE or torch.bfloat16, enabled=AMP):
                 vl = []
                 for i in range(0, len(va["mask"]), 64):
                     b = batch_of(va, slice(i, i + 64))

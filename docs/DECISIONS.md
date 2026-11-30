@@ -476,3 +476,9 @@ and the test CI to exclude 0.
 allocate), and the T4 is already saturated by 3 runs. Speedups adopted: (1) fp16 autocast +
 GradScaler on GPUs without bf16 (≈2×); (2) screen-then-confirm: 10-epoch screens, only
 finalists run 30 epochs with 3 seeds; (3) non-JEPA work on parallel CPU sessions.
+
+**D57. fp16 on T4 with a fairness rule.** `train_jepa.py` now autocasts to fp16 with
+GradScaler on GPUs without bf16. SIGReg, VICReg and the prediction loss are computed in
+fp32. Replications of earlier fp32 runs (A1 seeds) use `NO_AMP=1` so precision isn't a
+confound. fp16 is used for new 10-epoch screens; finalists are re-run under the same
+precision as their comparators.

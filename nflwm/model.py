@@ -226,18 +226,18 @@ class JEPA(nn.Module):
             pred_loss = nll
         else:
             zhat = self.pred(z, k_idx, b.get("act_cat"), b.get("act_players"))
-            pred_loss = ((zhat - target) ** 2).mean(-1)[valid].mean()
+            pred_loss = ((zhat.float() - target.float()) ** 2).mean(-1)[valid].mean()
         zv = z[b["mask"]]
         logs = {"pred": pred_loss.item()}
         if self.mdn:
             logs["mse_mean"] = mse.item()
         loss = pred_loss
         if self.reg == "vicreg":
-            var, cov = vicreg_terms(zv)
+            var, cov = vicreg_terms(zv.float())  # fp32 for numerics under fp16 autocast
             loss = loss + self.lam * (25 * var + cov)
             logs.update(var=var.item(), cov=cov.item())
         elif self.reg == "sigreg":
-            sub = zv[torch.randperm(len(zv), device=zv.device)[:4096]]
+            sub = zv[torch.randperm(len(zv), device=zv.device)[:4096]].float()
             if self.sigreg_ref:  # LeJEPA: (1-lam)*pred + lam*EP(N-scaled), t in [-5,5]
                 sr = sigreg(sub, t_max=5.0, symmetric=True)
                 loss = (1 - self.lam) * pred_loss + self.lam * sr
