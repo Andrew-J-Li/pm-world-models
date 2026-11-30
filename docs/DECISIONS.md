@@ -707,3 +707,35 @@ smaller or simpler model.
      byte-verified).
    - The D62 reset rows (3B, 3C) are *retrained* models whose features were rebuilt with zero
      offseason carryover (CARRY=0, QB_RESET). They are not inference-time ablations.
+
+**D73. Strictly pre-snap "submodel" features (stacking), recorded before any result.** Train
+gradient-boosted submodels on football sub-tasks and feed their predictions to the small WP
+model.
+
+- **Inputs (strict: nothing about play t):**
+  - The pre-snap situation from the possession team's view: down, distance, yard line,
+    score difference, game and half clock, quarter, both teams' timeouts, goal-to-go, overtime,
+    postseason, possession team is home.
+  - The causal clock-stopped proxies (D48).
+  - The *previous* token's outcome and call: type, yards, first down, turnover, TD, penalty,
+    shotgun, no-huddle, dropback, possession change.
+  - Team/QB strength (`_qbg`, D72), signed to the possession team.
+  - **Excluded by assertion:** every play-t field (shotgun, no-huddle, dropback, pass/rush,
+    air yards, run/pass location, personnel, formation), all market fields (spread, total,
+    nflfastR wp/ep/xpass), and all FORBIDDEN_INPUTS.
+- **Sub-tasks (labels are play-t or future outcomes):**
+  1. Play t is a pass (run/pass plays).
+  2. Yards gained on play t (scrimmage plays, clipped to [−20, 60]).
+  3. The series earns a first down or TD (`series_success`).
+  4. Drive result: TD / FG / punt / turnover (incl. downs, missed FG, safety) / end of half.
+  Derived feature: expected drive points = 7·P(TD) + 3·P(FG).
+- **No stacking leakage:**
+  - Training-season features are out-of-fold: training seasons are split into 4 season
+    blocks, and each block is predicted by submodels fit on the other three.
+  - Validation and test features come from submodels fit on all training seasons.
+  - Every D72 rolling fold rebuilds its submodels from seasons before its validation year only.
+- **Small model:** the D70 grid-tuned MLP on no-market features + `_qbg` team/QB state, ± the
+  submodel features (home-signed where they depend on possession).
+- **Selection:** the mean over the 4 rolling folds (D72).
+- **Diagnostics:** each submodel's held-out quality on the validation season. Pass probability
+  is compared with nflfastR xpass as a benchmark; xpass stays forbidden as an input.
