@@ -364,11 +364,11 @@ def main():
                      f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});")
     curves_html = (f"<h2>Training curves: {mcard(cur_name, 'jepa_ema_noid' if not done_runs else 'jepa_ema_noid')}</h2><p>{cur_note} "
                    "Train loss is the JEPA prediction loss (MSE between predicted and EMA-target latents), logged every epoch. The others are measured on 2023 every 5 epochs.</p>"
-                   '<figure><div class="chart" id="c_train"></div><figcaption>Training prediction loss (every epoch).</figcaption></figure>'
-                   '<figure><div class="chart" id="c_val"></div><figcaption>Validation prediction loss (2023). Not comparable across methods; the latent scale differs (D27).</figcaption></figure>'
-                   '<figure><div class="chart" id="c_wp"></div><figcaption>Validation win-probability probe (linear, lower is better).</figcaption></figure>'
-                   '<figure><div class="chart" id="c_rk"></div><figcaption>RankMe (effective rank of z, of 256).</figcaption></figure>'
-                   '<figure><div class="chart" id="c_sd"></div><figcaption>Mean per-dimension std of z (collapse check).</figcaption></figure>'
+                   '<h3>JEPA objective on the training set (1999–2022)</h3><figure><div class="chart" id="c_train"></div><figcaption>The self-supervised loss the JEPA minimises: MSE between the predicted latent ẑ(t+k) and the EMA target encoder&#39;s z(t+k). Logged every epoch. Not a win-probability metric.</figcaption></figure>'
+                   '<h3>JEPA objective on the validation set (2023)</h3><figure><div class="chart" id="c_val"></div><figcaption>Same latent-prediction MSE, on 2023 games, every 5 epochs. It falls partly because the latent shrinks over training (see the std chart below), so it is not comparable across methods (D27). Not a win-probability metric.</figcaption></figure>'
+                   '<h3>Win-probability log loss of a linear probe on the frozen latent (2023)</h3><figure><div class="chart" id="c_wp"></div><figcaption>The number we care about: a logistic regression from z(t) to "home team wins", fit on training games and scored on 2023, every 5 epochs. Lower is better. It barely moves after epoch 1.</figcaption></figure>'
+                   '<h3>Collapse check: effective rank of the latent (RankMe, 2023)</h3><figure><div class="chart" id="c_rk"></div><figcaption>How many of the 256 latent dimensions are in use. Falling toward 1 would mean collapse.</figcaption></figure>'
+                   '<h3>Collapse check: spread of the latent (mean per-dimension std, 2023)</h3><figure><div class="chart" id="c_sd"></div><figcaption>Average standard deviation of each latent dimension across plays. Falling to 0 would mean collapse.</figcaption></figure>'
                    + src(", ".join(f"<code>results/jepa/{t}.json</code>" for t in cur_tags) + " (<code>scripts/train_jepa.py</code>)"))
     # ---- procedural explanation of the current best JEPA (numbers read from its run log)
     pb = final(cur_tags[0])

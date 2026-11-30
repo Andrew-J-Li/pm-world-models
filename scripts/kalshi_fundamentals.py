@@ -26,7 +26,8 @@ from nflwm import metrics as M  # noqa: E402
 QUOTES = os.environ.get("QUOTES", "/content/kalshi_ml_quotes.parquet")
 OUT = os.environ.get("OUT", "/content/work/results/eval/kalshi_fundamentals.json")
 ALIAS = {"JAC": "JAX", "LAR": "LA", "WSH": "WAS"}
-LAGS = [-60, -30, -10, -5, 0, 5, 10, 20, 30, 60, 120, 300]
+LAGS = ([int(x) for x in os.environ["LAGS"].split(",")] if os.environ.get("LAGS")
+        else [-60, -30, -10, -5, 0, 5, 10, 20, 30, 60, 120, 300])
 
 
 def split_codes(code, teams):

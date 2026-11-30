@@ -20,7 +20,7 @@ def build(ex):
     <button type="button" id="tk-prev" aria-label="previous play">‹</button>
     <input type="range" id="tk-slider" min="0" max="{len(toks)-1}" value="{lynch}" aria-label="play index">
     <button type="button" id="tk-next" aria-label="next play">›</button>
-    <span class="tkpresets"><button type="button" data-go="0">Kickoff</button><button type="button" data-go="{half}">2nd half</button><button type="button" data-go="{lynch}">The Lynch call</button></span>
+    <span class="tkpresets"><button type="button" data-go="0">Kickoff</button><button type="button" data-go="{half}">2nd half</button></span>
   </div>
   <div class="chart tkstrip"><svg id="tk-strip" viewBox="0 0 1000 210" width="100%" role="img" aria-label="game as a token sequence"></svg>
     <div class="legend" id="tk-legend"></div></div>
