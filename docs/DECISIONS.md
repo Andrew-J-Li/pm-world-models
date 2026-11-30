@@ -513,3 +513,16 @@ train) → (4) + JEPA init from the round-5 no-market encoder → later: differe
 **D60. Compute.** (1) Supervised transformer seeds run 3 in parallel on one GPU via the
 generalized sweep runner (SCRIPT/ARGS_ENV); (2) CPU-only work on parallel CPU sessions;
 (3) request an A100 for the ladder after round 3 (fallback T4).
+
+**D61. Rung-3 state is current-state only (user requirement, confirmed against code).**
+No fixed per-team/per-player vectors anywhere in the ladder (S5 v2 has
+use_players=False, use_teams=False). Team/QB identifiers are used only as lookup keys
+for *recent performance numbers*:
+- Elo updated after every game (⅓ regression at season start).
+- Team rates: EWM over games (half-life 6), ⅓ shrink at season start.
+- QB rates: EWM over that QB's own games, shrunk to the league mean by sample size; the
+  QB follows the player across teams and switches in-game.
+All values are recorded before the game updates them. Standardization constants are
+global (train seasons), not per entity.
+Open option: a "no carryover" variant (hard reset to league mean each season) to measure
+early-season reliance on last year. Not queued pending the user's call.
