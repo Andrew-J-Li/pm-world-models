@@ -65,7 +65,7 @@ def main():
     # scoring events
     ev = pbp.filter(pl.col("game_id").is_in(list(emap)) & pl.col("time_of_day").is_not_null()
                     & ((pl.col("touchdown") == 1) | (pl.col("field_goal_result") == "made"))).to_pandas()
-    ev["t_ms"] = pd.to_datetime(ev.time_of_day, utc=True).astype("int64") // 1_000_000
+    ev["t_ms"] = pd.to_datetime(ev.time_of_day, utc=True, format="ISO8601").astype("int64") // 1_000_000
     ev["scorer"] = np.where(ev.touchdown == 1, ev.td_team, ev.posteam)
     ev["sign"] = np.where(ev.scorer == ev.home_team, 1.0, -1.0)
     ev["kind"] = np.where(ev.touchdown == 1, "TD", "FG")
@@ -116,7 +116,7 @@ def main():
     # (ii) calibration of mid on in-game play states
     st = pbp.filter(pl.col("game_id").is_in(list(emap)) & pl.col("time_of_day").is_not_null()
                     & pl.col("result").is_not_null() & (pl.col("result") != 0)).to_pandas()
-    st["t_ms"] = pd.to_datetime(st.time_of_day, utc=True).astype("int64") // 1_000_000
+    st["t_ms"] = pd.to_datetime(st.time_of_day, utc=True, format="ISO8601").astype("int64") // 1_000_000
     st["mid"] = np.concatenate([mid_at(emap[g], grp.t_ms.values) for g, grp in st.groupby("game_id", sort=False)])
     st["y"] = (st.result > 0).astype(int)
     st = st[np.isfinite(st.mid)]

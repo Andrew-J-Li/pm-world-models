@@ -124,7 +124,7 @@ def main():
     print("mapped games:", len(emap), flush=True)
     df = st26.filter(pl.col("game_id").is_in(list(emap)) & pl.col("time_of_day").is_not_null()).to_pandas()
     df["home_ticker"] = df["game_id"].map(emap)
-    df["t_ms"] = pd.to_datetime(df["time_of_day"], utc=True).astype("int64") // 1_000_000
+    df["t_ms"] = pd.to_datetime(df["time_of_day"], utc=True, format="ISO8601").astype("int64") // 1_000_000
     qq = q[q.ticker.isin(df.home_ticker.unique())].sort_values("ts_ms")
 
     def attach(lat_s):
