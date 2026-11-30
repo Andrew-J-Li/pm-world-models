@@ -36,12 +36,13 @@ ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
 SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 KEYS = ["state", "prev_cat", "prev_num", "prev_players", "mask", "label", "teams"]
+XSIGN = None  # +1 / -1 per extra feature: -1 for home-away differences (negated on flip)
 SI = {c: i for i, c in enumerate(STATE_COLS)}
 MARGIN_BINS = np.arange(-40, 41, 1)            # 81 classes, clipped
 YDS_EDGES = torch.tensor([-5, 0, 3, 6, 10, 20])  # 7 yard bins (yards/10 scale below)
 
 
-def load_seq(seasons, margins):
+def load_seq(seasons, margins, xstate=False):
     parts = [np.load(f"{SEQ}/seq_{s}.npz") for s in seasons]
     d = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in KEYS}
     for k in KEYS:
@@ -49,6 +50,8 @@ def load_seq(seasons, margins):
             d[k] = d[k].long()
     gid = np.concatenate([p["game_id"] for p in parts])
     d["margin"] = torch.tensor([margins.get(g, 0.0) for g in gid], dtype=torch.float32)
+    if xstate:
+        d["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate_{s}.npz")["xstate"] for s in seasons]))
     return d, gid, np.concatenate([p["play_id"] for p in parts])
 
 
@@ -58,9 +61,10 @@ def game_margins(seasons):
 
 
 class V2(nn.Module):
-    def __init__(self, n_players, n_teams, multitask):
+    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0):
         super().__init__()
-        self.enc = PlayEncoder(n_players, n_teams, 256, 4, 4, use_players=False, use_teams=False, dropout=0.3)
+        self.enc = PlayEncoder(n_players, n_teams, 256, 4, 4, use_players=False, use_teams=False, dropout=0.3,
+                               no_vegas=no_vegas, n_extra=n_extra)
         self.flip_emb = nn.Embedding(2, 256)
         nn.init.normal_(self.flip_emb.weight, std=0.02)
         self.win = nn.Linear(256, 1)
@@ -96,6 +100,9 @@ def flip(b, p):
     s[..., SI["home_timeouts_remaining"]] = torch.where(fi, a, h)
     s[..., SI["away_timeouts_remaining"]] = torch.where(fi, h, a)
     b["state"] = s
+    if "xstate" in b and XSIGN is not None:  # home-away differences flip sign with the perspective
+        sgn = torch.where(f[:, None, None], XSIGN.to(b["xstate"].device), torch.ones_like(XSIGN).to(b["xstate"].device))
+        b["xstate"] = (b["xstate"].float() * sgn).to(b["xstate"].dtype)
     b["label"] = torch.where(f, 1 - b["label"], b["label"])
     b["margin"] = torch.where(f, -b["margin"], b["margin"])
     return b
@@ -147,22 +154,30 @@ def main():
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--no_vegas", action="store_true")
     ap.add_argument("--init_jepa", default="", help="JEPA tag to initialise the encoder from")
+    ap.add_argument("--state", action="store_true", help="D59: per-play clock + Elo/team/QB diffs")
+    ap.add_argument("--val_only", action="store_true", help="D59 ladder: no test evaluation here")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
-           f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}")
+           f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}{'_state' if args.state else ''}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     margins = game_margins(list(range(1999, 2026)))
-    (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins), load_seq(F.SPLITS["val"], margins)
-    te, gte, pte = load_seq(F.SPLITS["test"], margins)
+    global XSIGN
+    n_extra = 0
+    if args.state:
+        meta = json.load(open(f"{SEQ}/xstate_meta.json"))
+        n_extra = len(meta["features"])
+        XSIGN = torch.tensor([-1.0 if (c == "elo_diff" or c.startswith("d_")) else 1.0 for c in meta["features"]])
+    (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins, args.state), load_seq(F.SPLITS["val"], margins, args.state)
+    te, gte, pte = load_seq(F.SPLITS["test"], margins, args.state)
     if args.smoke:
         tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
-    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask).to(dev)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra).to(dev)
     if args.init_jepa:
         sd = torch.load(f"{ROOT}/results/jepa/{args.init_jepa}.pt", map_location=dev)
         enc = {k[4:]: v for k, v in sd.items() if k.startswith("enc.")}
@@ -196,8 +211,14 @@ def main():
                 break
     model.load_state_dict(best_state)
     torch.save(best_state, f"{ROOT}/results/jepa/{tag}.pt")
+    if args.val_only:  # D59: rungs are chosen on val; test is scored once at the end (eval_ladder)
+        os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
+        json.dump({"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best},
+                  open(f"{ROOT}/results/eval/ladder_{tag}.json", "w"), indent=1)
+        print("V2", tag, "val", round(best, 4), "(val only)", flush=True)
+        return
     # ---- single test evaluation, identical plays, vs features MLP (same Vegas setting)
-    cols = [c for c in F.FEATURES if not (args.no_vegas and c in ("spread_line", "total_line", "spread_x_time_frac"))]
+    cols = F.FEATURES_NOVEGAS if args.no_vegas else F.FEATURES  # D58 comparator: no-market MLP incl. clock
     st = {k: F.load_states(F.SPLITS[k]).with_columns(pl.col("play_id").cast(pl.Int64)) for k in ("train", "val", "test")}
     p = predict(model, te)
     mk = te["mask"].numpy()

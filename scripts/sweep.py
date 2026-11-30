@@ -21,8 +21,10 @@ with open(qfile, "w") as f:
     f.write("\n".join(runs) + "\n")
 env_prefix = " ".join(f"{k}={v}" for k, v in os.environ.items()
                       if k in ("NFLWM_ROOT", "SEQ_DIR", "NFLVERSE_DIR"))
+SCRIPT = os.environ.get("SCRIPT", "/content/train_jepa.py")   # D60: any trainer
+ARGS_ENV = os.environ.get("ARGS_ENV", "JEPA_ARGS")
 job = (f'tag=$(echo "$0" | tr -c "a-zA-Z0-9._-" "_"); '
-       f'{env_prefix} JEPA_ARGS="$0" {sys.executable} /content/train_jepa.py '
+       f'{env_prefix} {ARGS_ENV}="$0" {sys.executable} {SCRIPT} '
        f'> {LOGS}/"$tag".log 2>&1')
 cmd = f"cat {qfile} | xargs -P {par} -I{{}} bash -c '{job}' {{}}"
 proc = subprocess.Popen(["nohup", "bash", "-c", cmd],  # no `setsid`: it forks when already a session leader, so poll() returned at once
@@ -33,9 +35,10 @@ print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}", flush=Tru
 # GPU VMs whose kernel looks idle; detached-only sweeps were lost that way (R2b).
 if os.environ.get("BLOCK") == "1":
     import time
-    while proc.poll() is None or subprocess.run("pgrep -f '[p]ython3 /content/train_jepa.py'", shell=True, capture_output=True).returncode == 0:
+    pat = "[p]ython3 " + SCRIPT
+    while proc.poll() is None or subprocess.run(f"pgrep -f '{pat}'", shell=True, capture_output=True).returncode == 0:
         time.sleep(60)
-        done = subprocess.run(f"grep -l TRAIN_DONE {LOGS}/*.log 2>/dev/null | wc -l", shell=True,
+        done = subprocess.run(f"grep -lE 'TRAIN_DONE|^V2 |^SUP ' {LOGS}/*.log 2>/dev/null | wc -l", shell=True,
                               capture_output=True, text=True).stdout.strip()
         print(time.strftime("%H:%M:%S"), f"done {done}/{len(runs)}", flush=True)
     print("SWEEP_FINISHED", flush=True)

@@ -498,3 +498,18 @@ as a final stage and benchmark.
   new base, plus its readouts. A1/A2/A4–A7 and S7b follow on that base. Round-4
   interpretability is re-run on the no-market encoder. Round 3's with-Vegas S5 arms are
   secondary; its no-Vegas arm is primary.
+
+**D59. SOTA ladder (user request), no-market.** A running best model built by stacking
+components onto S5 v2 (no IDs, multi-task, flip, `--no_vegas`):
+(1) S5 v2 no-market → (2) + per-play clock state → (3) + per-play Elo and compact team/QB
+state (home − away diffs; active QB switches in-game; strictly prior games; standardized on
+train) → (4) + JEPA init from the round-5 no-market encoder → later: differentiable Elo
+(D53), play-call enrichment (S8).
+- **Rule:** a rung is kept only if the 3-seed mean val log loss improves on the previous rung
+  (decided on 2023 only).
+- **Test** (2024–25) is evaluated once, at the end, for the final stack and each rung, Holm-
+  corrected, vs the no-market features MLP (0.4835) on identical plays.
+
+**D60. Compute.** (1) Supervised transformer seeds run 3 in parallel on one GPU via the
+generalized sweep runner (SCRIPT/ARGS_ENV); (2) CPU-only work on parallel CPU sessions;
+(3) request an A100 for the ladder after round 3 (fallback T4).

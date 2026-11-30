@@ -26,7 +26,7 @@ class PlayEncoder(nn.Module):
     """Causal transformer: token t = state_t + outcome/players of play t-1 + teams."""
 
     def __init__(self, n_players, n_teams, d=256, layers=4, heads=4, max_len=224,
-                 use_players=True, dropout=0.1, use_teams=True, no_vegas=False):
+                 use_players=True, dropout=0.1, use_teams=True, no_vegas=False, n_extra=0):
         super().__init__()
         self.use_players, self.use_teams = use_players, use_teams
         # D58: no market information. Spread/total columns are zeroed inside the encoder,
@@ -36,6 +36,9 @@ class PlayEncoder(nn.Module):
             keep[STATE_COLS.index("spread_line")] = 0
             keep[STATE_COLS.index("total_line")] = 0
         self.register_buffer("state_keep", keep, persistent=False)  # old checkpoints load unchanged
+        self.n_extra = n_extra
+        if n_extra:  # per-play causal extras (clock state, Elo / team / active-QB diffs)
+            self.extra = nn.Linear(n_extra, d)
         self.state = nn.Linear(len(STATE_COLS), d)
         self.prev_num = nn.Linear(7, d)
         self.e_type = nn.Embedding(len(PLAY_TYPE_VOCAB), d)
@@ -61,6 +64,8 @@ class PlayEncoder(nn.Module):
         x = (self.state(b["state"] * self.state_keep) + self.prev_num(b["prev_num"])
              + self.e_type(b["prev_cat"][..., 0]) + self.e_gap(b["prev_cat"][..., 1])
              + self.e_loc(b["prev_cat"][..., 2]) + self.e_len(b["prev_cat"][..., 3]))
+        if self.n_extra:
+            x = x + self.extra(b["xstate"].float())
         if self.use_teams:  # S1 ablation: identity shortcut on/off
             x = x + self.e_team(b["teams"][:, 0])[:, None] - self.e_team(b["teams"][:, 1])[:, None]
         if self.use_players:
