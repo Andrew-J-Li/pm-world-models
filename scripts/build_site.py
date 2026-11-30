@@ -531,6 +531,12 @@ def main():
     it = jl(f"{R}/eval/interpret.json")
     body = head("Interpretability", "Does the JEPA understand football?",
                 "Probes and counterfactual sweeps on 2023 games, always shown next to the real outcomes and an untrained-encoder control.")
+    import site_tokens as STK
+    tex = jl(f"{R}/analysis/token_example_2014_21_NE_SEA.json")
+    tok_script = ""
+    if tex:
+        tok_html, tok_script = STK.build(tex)
+        body += tok_html
     if it:
         enc = [k for k in it if isinstance(it[k], dict) and "field_sweep" in it[k]]
         names = {"ema_s0_lam1.0_m0.996": "JEPA (EMA)", "ema_s0_noplay_noteam_lam1.0_m0.996": "JEPA, no IDs", "rand_init_s0": "untrained control"}
@@ -565,7 +571,7 @@ def main():
         body += "<p class=\"muted\">|correlation| between each principal component and a football variable (2023 tokens). The field sweep edits one play while the game history stays fixed, so it is off-distribution. Probes show decodability, not that the model uses the variable.</p>"
     else:
         body += pending("Running (queued after the deep-transformer round): a field-value sweep drawn on a football field next to real 2023 outcomes, a touchdown-probability map by down and yard line, play-call anticipation by down and distance, and what the latent's main directions encode. Each comes with an untrained-encoder control.")
-    page("football.html", body)
+    page("football.html", body, tok_script)
 
     # ================= counterfactuals
     crow = []
