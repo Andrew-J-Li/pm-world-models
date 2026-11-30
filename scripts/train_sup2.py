@@ -156,9 +156,11 @@ def main():
     ap.add_argument("--init_jepa", default="", help="JEPA tag to initialise the encoder from")
     ap.add_argument("--state", action="store_true", help="D59: per-play clock + Elo/team/QB diffs")
     ap.add_argument("--val_only", action="store_true", help="D59 ladder: no test evaluation here")
+    ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
-           f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}{'_state' if args.state else ''}")
+           f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -168,10 +170,15 @@ def main():
     n_extra = 0
     if args.state:
         meta = json.load(open(f"{SEQ}/xstate_meta.json"))
-        n_extra = len(meta["features"])
-        XSIGN = torch.tensor([-1.0 if (c == "elo_diff" or c.startswith("d_")) else 1.0 for c in meta["features"]])
+        feats = meta["features"]
+        keep = [i for i, c in enumerate(feats) if args.state_set == "all" or c.startswith("clock")]
+        n_extra = len(keep)
+        XSIGN = torch.tensor([-1.0 if (feats[i] == "elo_diff" or feats[i].startswith("d_")) else 1.0 for i in keep])
     (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins, args.state), load_seq(F.SPLITS["val"], margins, args.state)
     te, gte, pte = load_seq(F.SPLITS["test"], margins, args.state)
+    if args.state:
+        for d_ in (tr, va, te):
+            d_["xstate"] = d_["xstate"][..., keep]
     if args.smoke:
         tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
         gte, pte = gte[:60], pte[:60]
