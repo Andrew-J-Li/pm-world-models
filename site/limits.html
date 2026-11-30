@@ -21,7 +21,7 @@
 <li>Restart the Kalshi collector to grow the market test set.</li></ul>
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised transformers), <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>
-<footer>nflverse play-by-play 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (each frozen config evaluated once) · Kalshi NFL tape 2026-09-15 → 10-09 · CIs: paired game-level bootstrap.</footer>
+<footer>nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 (each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · exception: the Kalshi backtest (R14) refit its models on 1999–2024 with 2025 for early stopping · CIs: paired game-level bootstrap.</footer>
 </main>
 <script src="chart.js"></script>
 <script>{}</script>

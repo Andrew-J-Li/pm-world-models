@@ -490,3 +490,48 @@ fingerprinting is weak.
 unknown: no error captured by the old filter). The no-Vegas configuration is re-run as
 ladder rung 1 in round 7 with per-run logs. The with-Vegas JEPA-init arm is dropped
 (secondary under D58); no-market init is ladder rung 4 (round 6).
+
+## R20 — Markets as win-probability models (D63), identical plays
+
+`scripts/fetch_market_history.py` → `results/eval/market_accuracy.json`
+(`scripts/market_accuracy.py`). Models are frozen (train 1999–2022, early stop 2023).
+Δ = row − first row, paired game bootstrap.
+
+**2025 season (278 games, 44,025 plays; both markets fresh):**
+- Kalshi candle mid 0.4817 (Brier 0.1616)
+- Polymarket 0.4825 (Δ +0.001 [−0.000, +0.002])
+- MLP with-market 0.4833 (Δ +0.002 [−0.007, +0.011])
+- **MLP no-market 0.5104 (Δ +0.029 [+0.006, +0.053])**
+- nflfastR WP 0.5103
+- nflfastR Vegas WP 0.4776 (Δ −0.004 [−0.011, +0.003])
+
+**2026 to ~week 13 (177 games, 28,141 plays):**
+- Kalshi candle 0.4669
+- Polymarket 0.4676
+- MLP with-market 0.4674 (Δ +0.000 [−0.008, +0.009])
+- **MLP no-market 0.5062 (Δ +0.039 [+0.011, +0.070])**
+- nflfastR WP 0.5058
+- nflfastR Vegas WP 0.4661
+
+**2026 wk 2–5, exact tape (49 games, 7,483 plays):**
+- Kalshi tape bid/ask 0.5489
+- Kalshi candle 0.5489 (Δ 0.000 [−0.001, +0.001])
+- MLP no-market 0.5513
+- MLP with-market 0.5569
+- nflfastR 0.5530 / Vegas 0.5509
+- All CIs include 0. A small, upset-heavy sample.
+
+**Candlestick approximation check (49 games, 7,483 plays):** |candle mid − tape mid| mean
+0.77¢, median 0.0¢, 95th pct 4.0¢, correlation 0.9974. Log-loss difference vs tape
+0.000 [−0.001, +0.001]. **Minute candles are an adequate stand-in for captured bid/ask
+for this purpose.**
+
+**Findings:**
+1. The two markets agree closely (Kalshi ≈ Polymarket within 0.001).
+2. Markets significantly beat every **no-market** model (by 0.03–0.04).
+3. Our with-market MLP and nflfastR's Vegas WP are statistically tied with the markets.
+   The market's in-game edge over a model that already has the closing line is not
+   detectable.
+4. The no-market gap (≈0.03–0.04) matches R11's Vegas-input value (0.036). In this
+   framing, the market's advantage over our no-market model is largely the pregame
+   information.

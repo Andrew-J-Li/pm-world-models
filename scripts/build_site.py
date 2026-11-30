@@ -316,6 +316,77 @@ def main():
             label = f'<span title="{t}">untrained control</span>' + (f'<br><small class="muted">{flags}</small>' if flags else "")
         runs.append([label, a["seed"], f'{r["epochs"][-1]["epoch"]}/{a["epochs"]}' + ("" if done else "*"),
                      f4(e["probe_val"]["wp_probe_val_logloss"]), f'{e["rep_val"]["rankme"]:.0f}', f'{e["rep_val"]["std_mean"]:.3f}'])
+    # ---- training curves for the current best / final JEPA (auto-selected)
+    cands = {"EMA, no IDs, no market": [f"ema_s{i}_noplay_noteam_novegas_lam1.0_m0.996" for i in range(3)],
+             "SIGReg, no IDs, no market": [f"sigreg_s{i}_noplay_noteam_novegas_lam1.0" for i in range(3)]}
+    done_runs = {}
+    for name, tags in cands.items():
+        fin = [final(t) for t in tags]
+        fin = [(t, f) for t, f in zip(tags, fin) if f and f[2]]
+        if len(fin) == 3:
+            done_runs[name] = (tags, st.mean(f[0]["probe_val"]["wp_probe_val_logloss"] for _, f in fin))
+    if done_runs:  # final JEPA = best 3-seed mean val probe among the no-market candidates
+        cur_name = min(done_runs, key=lambda k: done_runs[k][1])
+        cur_tags = done_runs[cur_name][0]
+        cur_note = f"Final JEPA, selected by 3-seed mean validation probe among the no-market candidates: <b>{cur_name}</b>."
+    else:
+        cur_name, cur_tags = "EMA, no IDs (with market inputs)", ["ema_s0_noplay_noteam_lam1.0_m0.996"]
+        cur_note = ("Current best JEPA: <b>EMA, no team/player IDs, seed 0</b>, which still has spread/total in its tokens. "
+                    "This panel switches automatically to the no-market final model when its three seeds finish.")
+    cols = ["accent", "c2", "c3"]
+    def cser(f, every=False):
+        out = []
+        for i, t in enumerate(cur_tags):
+            r = jl(f"{R}/jepa/{t}.json")
+            if not r:
+                continue
+            ep = r["epochs"] if every else [e for e in r["epochs"] if "probe_val" in e]
+            out.append({"name": f"seed {r['args']['seed']}", "color": cols[i % 3], "pts": [[e["epoch"], round(f(e), 6)] for e in ep], "dots": not every})
+        return json.dumps(out)
+    curves_script = (f"lineChart(document.getElementById('c_train'),{cser(lambda e: e['train']['pred'], True)},{{xlabel:'epoch',ylabel:'train loss'}});"
+                     f"lineChart(document.getElementById('c_val'),{cser(lambda e: e['val_pred_loss'])},{{xlabel:'epoch',ylabel:'val loss'}});"
+                     f"lineChart(document.getElementById('c_wp'),{cser(lambda e: e['probe_val']['wp_probe_val_logloss'])},{{xlabel:'epoch',ylabel:'log loss'}});"
+                     f"lineChart(document.getElementById('c_rk'),{cser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
+                     f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});")
+    curves_html = (f"<h2>Training curves: {mcard(cur_name, 'jepa_ema_noid' if not done_runs else 'jepa_ema_noid')}</h2><p>{cur_note} "
+                   "Train loss is the JEPA prediction loss (MSE between predicted and EMA-target latents), logged every epoch. The others are measured on 2023 every 5 epochs.</p>"
+                   '<figure><div class="chart" id="c_train"></div><figcaption>Training prediction loss (every epoch).</figcaption></figure>'
+                   '<figure><div class="chart" id="c_val"></div><figcaption>Validation prediction loss (2023). Not comparable across methods; the latent scale differs (D27).</figcaption></figure>'
+                   '<figure><div class="chart" id="c_wp"></div><figcaption>Validation win-probability probe (linear, lower is better).</figcaption></figure>'
+                   '<figure><div class="chart" id="c_rk"></div><figcaption>RankMe (effective rank of z, of 256).</figcaption></figure>'
+                   '<figure><div class="chart" id="c_sd"></div><figcaption>Mean per-dimension std of z (collapse check).</figcaption></figure>'
+                   + src(", ".join(f"<code>results/jepa/{t}.json</code>" for t in cur_tags) + " (<code>scripts/train_jepa.py</code>)"))
+    # ---- procedural explanation of the current best JEPA (numbers read from its run log)
+    pb = final(cur_tags[0])
+    pb_val = pb[0]["probe_val"]["wp_probe_val_logloss"] if pb and pb[0] else None
+    pb_n = pb[1].get("n_params", 0) / 1e6 if pb else 0
+    g1p = jl(f"{R}/eval/mlp_probe_grid_s1.json")
+    g1r = g1p["ckpts"].get("ema_s0_noplay_noteam_lam1.0_m0.996") if g1p else None
+    pipeline_html = f"""<h2>How the current best JEPA is trained, step by step</h2>
+<p class="muted">Model: <code>{cur_tags[0]}</code>. Caveats: single seed (3-seed replication pending), and the base variant still has spread/total in its tokens; a no-market version trains next.</p>
+<ol class="steps">
+<li><b>Data.</b> nflverse play-by-play 1999–2026 (372 columns per play), one parquet per season (<code>scripts/fetch_nflverse.py</code>).</li>
+<li><b>Tokenisation</b> (<code>nflwm/seq.py</code>, <code>scripts/build_seq.py</code>).
+  <ul><li>Plays kept: pass, run, punt, field goal, kickoff, extra point, kneel, spike, no-play, with a valid clock, from games with a result. Ties dropped. Ordered by play, at most 224 per game.</li>
+  <li><b>Token t = what is known just before snap t:</b>
+    <ul><li>16 pre-snap state numbers from the home team's perspective, each divided by a fixed constant: score diff, game and half seconds left, quarter, possession, down, distance, field position, goal-to-go, both teams' timeouts, spread, total, 2nd-half kickoff, overtime, postseason.</li>
+    <li>The previous play's outcome: type, run gap, location, pass depth (categorical), plus yards, turnover, TD, FG, penalty, first down, injury flag.</li></ul></li>
+  <li>Nothing about play t's own outcome is in token t; it appears in token t+1. Every latent is a legal pre-snap belief.</li>
+  <li>Label: did the home team win, the same for every token in a game.</li></ul></li>
+<li><b>Encoder.</b> Token t = linear(16 state) + linear(7 outcome) + 4 categorical embeddings + a position embedding, fed to a causal transformer: 4 layers, 256 wide, 4 heads, feed-forward 1024, pre-LayerNorm, GELU, dropout 0.1, final LayerNorm. The causal mask means play t attends only to plays ≤ t. Output: z<sub>t</sub>, 256 numbers summarising the game so far. No team or player embeddings in this variant; embeddings initialised at std 0.02.</li>
+<li><b>Target encoder.</b> An EMA copy of the encoder (momentum 0.996), updated after every step and never trained by gradient.</li>
+<li><b>Predictor and the "z<sub>t</sub> + Δ" step.</b> The predictor works on the single vector z<sub>t</sub>; it never sees future plays and adds no tokens. It computes h = z<sub>t</sub> + e<sub>k</sub>, where e<sub>k</sub> is a learned embedding of the horizon. An MLP (256→1024→1024→256, GELU) maps h to Δ, and the prediction is ẑ<sub>t+k</sub> = z<sub>t</sub> + Δ. Δ is the learned change in latent state over k plays; predicting the change rather than the whole vector is easier when the next state is close to the current one.</li>
+<li><b>Objective.</b> For every play t, sample k ∈ {{1, 2, 4, 8, 16, 32}}. Loss = MSE between ẑ<sub>t+k</sub> and the EMA encoder's z<sub>t+k</sub> (stop-gradient), over plays where t+k is in the same game. Anti-collapse comes from the EMA target alone.
+  <ul><li><b>Why these horizons:</b> a geometric ladder of football time scales, fixed in advance (D15) and not tuned. 1 = next snap; 2–4 = a set of downs; 8 ≈ a possession; 16–32 ≈ several possessions, about a quarter (a game is ~160 tokens).</li>
+  <li>Tested: all six vs next play only. Next play only was worse (val WP 0.4664 vs 0.4629) and kept more play-level noise.</li>
+  <li>Not tested: other sets, or event-based targets such as "end of drive" or "end of half".</li></ul></li>
+<li><b>Training</b> (<code>scripts/train_jepa.py</code>). 1999–2022 (6,404 games) held on the GPU; batches of 64 whole games, reshuffled each epoch; AdamW 3e-4 one-cycle (5% warmup), weight decay 0.05, gradient clipping 1.0; 30 epochs, fp32 on a T4, seed 0. {pb_n:.2f}M parameters including the EMA copy. Every 5 epochs on 2023: collapse health (RankMe, per-dimension std, dead dimensions, top singular-value share, SIGReg statistic), validation prediction loss, and linear probes (win probability, score, clock, possession, field position, down, distance, next-play yards).</li>
+<li><b>Evaluation</b> (encoder frozen). Readout: the same small MLP as the hand-feature baseline, 8-config grid chosen on 2023, trained on 1M training tokens (<code>scripts/mlp_probe.py GRID=1</code>). Scored once on 2024–25 on the identical 90,913 plays as the features MLP, with paired game-bootstrap CIs.</li>
+</ol>""" + (table(["metric", "value", "source"],
+               [["val linear probe (2023, final epoch)", f4(pb_val) if pb_val else "–", f"<code>results/jepa/{cur_tags[0]}.json</code>"]]
+               + ([["val tuned-MLP readout", f4(g1r["val"]["mlp_z"]), "R16"],
+                   ["test tuned-MLP readout", f'{f4(g1r["test"]["models"]["mlp_z"]["log_loss"])} (features MLP {f4(g1r["test"]["models"]["mlp_features"]["log_loss"])}; Δ {ci(g1r["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])})', "R16"]] if g1r and cur_tags[0] == "ema_s0_noplay_noteam_lam1.0_m0.996" else [])
+               + ([["team-fingerprint probe", f'{fp[cur_tags[0]]*100:.1f}% (chance {fp["chance"]*100:.1f}%)', "R19"]] if fp and cur_tags[0] in fp else [])))
     body = head("Model", "A JEPA world model over plays, and two ways it collapses",
                 "Encode the game so far, predict the embedding of the game k plays later, and keep the embedding space alive.")
     body += f"""<h2>Design</h2>
@@ -326,10 +397,13 @@ def main():
 <figure><div class="chart" id="rk"></div><figcaption>RankMe (effective rank, of 256). SIGReg at λ=0.1 sits near 15 with a healthy std: dimensional collapse. RankMe is scale-invariant, so it misses "none".</figcaption></figure>
 <figure><div class="chart" id="wp"></div><figcaption>Linear-probe win-probability log loss on validation. "none" gets worse the longer it trains.</figcaption></figure>
 <p>1-D projection tests are weak against dimensional collapse. Rank-15 data whose marginal variances stay near 1 scores only 36 on the SIGReg statistic, against roughly 800–1,000 for scale collapse. That explains the λ=0.1 run. The practical rule: track per-dim std <i>and</i> RankMe.</p>
+{pipeline_html}
+{curves_html}
 <h2>All runs</h2>
 {table(["run (hover for checkpoint name)", "seed", "epochs", "val WP probe", "RankMe", "std"], runs)}{src("<code>results/jepa/&lt;run&gt;.json</code> (<code>scripts/train_jepa.py</code>; RESULTS R3-R5, R16)")}
 <p class="muted">"val WP probe" is a logistic probe on frozen z, fit on 300k train tokens with its penalty chosen on val. Lower is better; * means still training. Single runs are exploratory; the 3-seed comparison is on Probes.</p>"""
     page("jepa.html", body,
+         curves_script +
          f"lineChart(document.getElementById('std'),{ser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
          f"lineChart(document.getElementById('rk'),{ser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
          f"lineChart(document.getElementById('wp'),{ser(lambda e: e['probe_val']['wp_probe_val_logloss'])},{{xlabel:'epoch',ylabel:'log loss',ymin:0.458,ymax:0.472}});")
