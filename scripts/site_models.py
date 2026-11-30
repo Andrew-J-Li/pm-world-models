@@ -1,0 +1,197 @@
+"""Per-model cards for the results site. One card per specific model that appears in a
+results table; configuration is read from each run's saved args where available."""
+
+import json
+import os
+import statistics as st
+
+R = "results"
+
+FEAT19 = ("19 pre-snap features: score diff, game and half seconds left, quarter, home possession, down, "
+          "distance, field position, goal-to-go, both teams' timeouts, closing spread, closing total, "
+          "2nd-half kickoff, overtime, postseason, and three interactions (diff × time elapsed, diff / √time left, "
+          "spread × time fraction).")
+FEAT_NOMKT = ("16 non-market pre-snap features (the 19 minus spread, total and spread × time) "
+              "+ 2 clock-state features (clock stopped at the snap; same, last 5 minutes of a half).")
+ENC = ("Causal transformer, 4 layers × 256 wide, 4 heads, pre-LayerNorm, GELU, dropout 0.1, final LayerNorm. "
+       "Token t = linear(16 pre-snap state numbers) + linear(7 outcome numbers of play t−1) + embeddings of play "
+       "t−1's type, run gap, location, pass depth{players}{teams} + position embedding.")
+JEPA_OBJ = ("Predicts z<sub>t+k</sub>, k ∈ {{1, 2, 4, 8, 16, 32}} plays, from z<sub>t</sub> with an MLP predictor "
+            "(256→1024→1024→256, residual) + horizon embedding. 30 epochs, AdamW 3e-4 one-cycle, batch 64 games.")
+REG = {"ema": "EMA target encoder (momentum {m}), stop-gradient",
+       "vicreg": "VICReg variance + covariance on the latent (λ={lam}), gradients through both branches",
+       "sigreg": "SIGReg: Epps–Pulley normality on 256 random projections (λ={lam}, our scale; see D44), end-to-end",
+       "none": "no anti-collapse term (control)"}
+PROBE = ("Readout: L2 logistic regression on standardized z, fit on 300k training tokens (1999–2022), "
+         "penalty chosen on 2023. Tuned-MLP readout: the features-MLP grid (8 configs) chosen on 2023.")
+
+
+def jl(p):
+    return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
+
+
+def jepa_card(cid, name, tags, extra_summary, results, tests=None):
+    runs = [jl(f"{R}/jepa/{t}.json") for t in tags]
+    runs = [r for r in runs if r]
+    if not runs:
+        return None
+    a = runs[0]["args"]
+    players = "" if a.get("no_players") else " + summed embeddings of play t−1's carrier, target, passer"
+    teams = "" if a.get("no_teams") else " + team embedding (home − away)"
+    enc = ENC.format(players=players, teams=teams)
+    flags = []
+    if a.get("no_players") or a.get("no_teams"):
+        flags.append("no team/player identity embeddings")
+    if a.get("no_vegas"):
+        flags.append("no market inputs (spread/total zeroed)")
+    if a.get("train_from"):
+        flags.append(f"trained on {a['train_from']}–2022 only")
+    if a.get("horizons"):
+        flags.append(f"horizon k={a['horizons']} only")
+    if a.get("action"):
+        flags.append("action-conditioned predictor")
+    if a.get("mdn"):
+        flags.append(f"{a['mdn']}-component mixture-density predictor")
+    reg = REG.get(a["reg"], a["reg"]).format(m=a.get("ema", ""), lam=a.get("lam", ""))
+    config = [("Method", reg if a["epochs"] else "untrained: same architecture, random weights, 0 epochs (control)"),
+              ("Variant", "; ".join(flags) or "base"),
+              ("Seeds", ", ".join(str(r["args"]["seed"]) for r in runs)),
+              ("Parameters", f'{runs[0].get("n_params", 0)/1e6:.1f}M (incl. target copy for EMA)'),
+              ("Checkpoints", ", ".join(f"<code>{t}</code>" for t in tags))]
+    return {"id": cid, "name": name, "kind": "JEPA", "summary": extra_summary,
+            "arch": enc + (" " + JEPA_OBJ if a["epochs"] else ""), "config": config,
+            "inputs": "Play-token sequence of the game so far (pre-snap state + previous play's outcome).",
+            "training": "6,404 games, 1999–2022 (val 2023 for selection)." if not a.get("train_from") else f"{a['train_from']}–2022 games (val 2023).",
+            "readout": PROBE, "code": "<code>nflwm/model.py</code>, <code>scripts/train_jepa.py</code>",
+            "results": results}
+
+
+def build(ctx):
+    """ctx: dict of loaded result blobs from build_site.main()."""
+    tests, c2, base, g1 = ctx["tests"], ctx["c2"], ctx["base"], ctx.get("g1")
+    cards = []
+    m_r1, m_b = base["test_vs_nflfastR"]["models"], base["test"]["models"]
+    mlp = c2["rand_init_s0"]["test"]["models"]["mlp_features"]["log_loss"]
+    f4 = lambda x: f"{x:.4f}"
+
+    def probe3(pat):
+        v = [tests[pat.format(s)]["models"]["probe_z"]["log_loss"] for s in range(3) if pat.format(s) in tests]
+        return f"{st.mean(v):.4f} ± {st.stdev(v):.4f} (3 seeds)" if len(v) > 1 else "–"
+
+    cards.append({"id": "mlp_vegas", "name": "MLP · 19 features (with market inputs)", "kind": "Feature model",
+                  "summary": "Our best with-market win-probability model.",
+                  "arch": "2-layer MLP, 256 hidden units, GELU, dropout 0.1, AdamW lr 1e-3, weight decay 1e-4, early stopping on 2023 (config chosen from an 8-point grid, D37).",
+                  "inputs": FEAT19, "training": "1M sampled pre-snap states from 1999–2022; val 2023; test 2024–25.",
+                  "code": "<code>scripts/mlp_probe.py::train_mlp</code>",
+                  "results": [("Test log loss", f4(mlp), "R10"), ("+ clock features", "0.4462", "R12")]})
+    cards.append({"id": "mlp_novegas", "name": "MLP · no market inputs (primary baseline)", "kind": "Feature model",
+                  "summary": "The primary baseline from D58 onward: no Vegas or Kalshi information.",
+                  "arch": "Same MLP as above.", "inputs": FEAT_NOMKT,
+                  "training": "1M sampled states, 1999–2022; val 2023; test 2024–25.",
+                  "code": "<code>scripts/state_ablation.py</code> (arm A), <code>scripts/kalshi_backtest.py::wp_test_no_vegas</code>",
+                  "results": [("Test log loss", "0.4835", "R11, R18"), ("Val log loss", "0.4729", "R18")]})
+    cards.append({"id": "lgbm", "name": "LightGBM · 19 features", "kind": "Feature model",
+                  "summary": "Gradient-boosted trees on the same features.",
+                  "arch": "LightGBM, 15 leaves, min child samples 1,000, learning rate 0.05, 199 rounds (early stopping on 2023), feature fraction 0.9, bagging 0.8.",
+                  "inputs": FEAT19, "training": "1,048,641 states, 1999–2022.", "code": "<code>scripts/run_baselines.py</code>",
+                  "results": [("Test log loss", f4(m_r1["lightgbm"]["log_loss"]), "R1"), ("Brier", f'{m_r1["lightgbm"]["brier"]:.4f}', "R1")]})
+    cards.append({"id": "logreg", "name": "Logistic regression · 19 features", "kind": "Feature model",
+                  "summary": "Linear baseline.", "arch": "L2 logistic regression, C=10 (chosen on 2023 from {0.01, 0.1, 1, 10}), standardized inputs.",
+                  "inputs": FEAT19, "training": "1,048,641 states, 1999–2022.", "code": "<code>scripts/run_baselines.py</code>",
+                  "results": [("Test log loss", f4(m_b["logreg"]["log_loss"]), "R1")]})
+    cards.append({"id": "spread_only", "name": "Pregame spread only", "kind": "Reference",
+                  "summary": "Win probability from the closing spread alone, no game state.",
+                  "arch": "Logistic regression on spread_line.", "inputs": "Closing spread.", "training": "1999–2022.",
+                  "code": "<code>scripts/run_baselines.py</code>", "results": [("Test log loss", f4(m_b["pregame_spread_only"]["log_loss"]), "R1")]})
+    cards.append({"id": "elo_pregame", "name": "Elo (pregame only)", "kind": "Reference",
+                  "summary": "Team strength from past results only.",
+                  "arch": "Logistic regression on the home − away Elo difference at kickoff. Elo: K=20, home field 48, one-third regression between seasons, margin multiplier; computed from play-by-play results, strictly before each game.",
+                  "inputs": "Elo difference.", "training": "First snap of each 1999–2022 game.", "code": "<code>nflwm/strength.py</code>, <code>scripts/state_ablation.py</code>",
+                  "results": [("Test log loss (569 games, pregame)", "0.6222", "R18"), ("Spread on the same games", "0.5985", "R18")]})
+    cards.append({"id": "state_mlp", "name": "MLP · no market + team/QB state (S7)", "kind": "Feature model",
+                  "summary": "Primary S7 arm: as-of-kickoff team and QB state added to the no-market MLP.",
+                  "arch": "Same MLP as above.", "inputs": FEAT_NOMKT + " + 41 state features: home and away Elo; exponentially weighted (half-life 6 games) offense/defense yards per play, success rate, turnover, sack, explosive and pass rates, points per drive; active-QB yards per dropback, success, sack and INT rates (shrunk with k=150).",
+                  "training": "1M states, 1999–2022.", "code": "<code>nflwm/strength.py</code>, <code>scripts/state_ablation.py</code>",
+                  "results": [("Test log loss", "0.4681", "R18"), ("Val log loss", "0.5031 (worse than without state)", "R18")]})
+    for cid, name, summ, key in (("nflfastr_vegas", "nflfastR Vegas WP", "External: nflfastR's own WP model with the pregame spread (column vegas_home_wp). Training seasons unverified.", "nflfastR_vegas_wp(ref,in-sample)"),
+                                 ("nflfastr_wp", "nflfastR WP", "External: nflfastR's WP model without the spread (column home_wp). Training seasons unverified.", "nflfastR_wp(ref,in-sample)")):
+        cards.append({"id": cid, "name": name, "kind": "External reference", "summary": summ,
+                      "arch": "Gradient-boosted trees fit by the nflfastR authors.", "inputs": "nflfastR's game-state features" + (" + spread" if "vegas" in cid else ""),
+                      "training": "Unknown; may overlap our test seasons.", "code": "nflverse play-by-play column",
+                      "results": [("Test log loss", f4(m_r1[key]["log_loss"]), "R1"), ("Brier", f'{m_r1[key]["brier"]:.4f}', "R1")]})
+    cards.append({"id": "kalshi_mid", "name": "Kalshi market mid", "kind": "External reference",
+                  "summary": "The market's own probability: midpoint of the best yes bid and ask for the home team's moneyline.",
+                  "arch": "–", "inputs": "Kalshi KXNFLGAME ticker quotes, last quote at or before snap time + latency.",
+                  "training": "–", "code": "<code>scripts/extract_kalshi_ml.py</code>, <code>scripts/kalshi_backtest.py</code>",
+                  "results": [("Test log loss (weeks 4–5, 17 games)", "0.5266", "R14"), ("Tune (weeks 2–3, 32 games)", "0.5745", "R14")]})
+    # JEPA cards
+    def r3(pat, rsec):
+        res = [("Test linear probe", probe3(pat), "R7")]
+        t0 = pat.format(0)
+        if t0 in c2:
+            res.append(("Test tuned-MLP readout (seed 0)", f4(c2[t0]["test"]["models"]["mlp_z"]["log_loss"]), "R10"))
+        return res
+    specs = [("jepa_none", "JEPA latent, collapsed (no regulariser)", "none_s{}_lam1.0", "Control: collapses (scale).", "R3, R4, R7"),
+             ("jepa_ema", "JEPA latent, EMA (with IDs)", "ema_s{}_lam1.0_m0.996", "EMA anti-collapse, with team/player embeddings.", "R3, R4, R7"),
+             ("jepa_vicreg", "JEPA latent, VICReg (with IDs)", "vicreg_s{}_lam0.1", "VICReg anti-collapse, with team/player embeddings.", "R3, R4, R7"),
+             ("jepa_sigreg", "JEPA latent, SIGReg (with IDs)", "sigreg_s{}_lam1.0", "SIGReg anti-collapse, with team/player embeddings.", "R3, R4, R7")]
+    for cid, name, pat, summ, rs in specs:
+        c = jepa_card(cid, name, [pat.format(s) for s in range(3)], summ, r3(pat, rs))
+        if c:
+            cards.append(c)
+    c = jepa_card("jepa_untrained", "JEPA latent, untrained (control)", ["rand_init_s0"], "Same architecture, random weights.",
+                  [("Test linear probe", f4(tests["rand_init_s0"]["models"]["probe_z"]["log_loss"]), "R7"),
+                   ("Test tuned-MLP readout", f4(c2["rand_init_s0"]["test"]["models"]["mlp_z"]["log_loss"]), "R10")])
+    if c:
+        cards.append(c)
+    for cid, name, tag in (("jepa_ema_noid", "JEPA latent, EMA, no IDs", "ema_s0_noplay_noteam_lam1.0_m0.996"),
+                           ("jepa_sigreg_noid", "JEPA latent, SIGReg, no IDs", "sigreg_s0_noplay_noteam_lam1.0"),
+                           ("jepa_ema_recent", "JEPA latent, EMA, 2013–2022 only", "ema_s0_from2013_lam1.0_m0.996"),
+                           ("jepa_sigreg_recent", "JEPA latent, SIGReg, 2013–2022 only", "sigreg_s0_from2013_lam1.0"),
+                           ("jepa_ema_k1", "JEPA latent, EMA, next-play target only", "ema_s0_k1_lam1.0_m0.996"),
+                           ("jepa_ema_noplayer", "JEPA latent, EMA, no player embeddings", "ema_s0_noplay_lam1.0_m0.996")):
+        res = []
+        if g1 and tag in g1:
+            r = g1[tag]
+            res = [("Val tuned-MLP readout", f4(r["val"]["mlp_z"]), "R16"), ("Test tuned-MLP readout", f4(r["test"]["models"]["mlp_z"]["log_loss"]), "R16")]
+        rj = jl(f"{R}/jepa/{tag}.json")
+        if rj:
+            e = [x for x in rj["epochs"] if "probe_val" in x][-1]
+            res.insert(0, ("Val linear probe", f4(e["probe_val"]["wp_probe_val_logloss"]), "R5, R16"))
+        c = jepa_card(cid, name, [tag], "Identity-drift / ablation variant (seed 0).", res)
+        if c:
+            cards.append(c)
+    for cid, name, tags, summ, rsec in (("act_ema", "EMA + action predictor (deterministic)", ["ema_s0_act_lam1.0_m0.996"], "Used for the R8 Lynch counterfactual.", "R8"),
+                                        ("act_sigreg", "SIGReg + action predictor (deterministic)", ["sigreg_s0_act_lam1.0"], "Used for the R8 Lynch counterfactual.", "R8"),
+                                        ("act_mdn", "EMA + mixture-density action predictor (stochastic)", [f"ema_s{s}_act_mdn8_lam1.0_m0.996" for s in range(3)],
+                                         "Used for the R17 goal-line and Lynch counterfactuals; WP averaged over 64 sampled futures.", "R17")):
+        c = jepa_card(cid, name, tags, summ + " Predictor also receives play t's call (type, run gap, location, pass depth, shotgun, carrier/target/passer).",
+                      [("Counterfactual results", "see the Counterfactuals page", rsec)])
+        if c:
+            cards.append(c)
+    sups = ctx.get("sups", {})
+    for cid, name, pre, summ in (("sup_ids", "Supervised transformer (with IDs)", "sup_s", "The JEPA encoder architecture (dropout 0.3) + a linear win head, trained end-to-end on the game result."),
+                                 ("sup_noid", "Supervised transformer (no IDs)", "sup_s", "Same, without team/player embeddings (S0b).")):
+        ks = sorted(k for k in sups if k.startswith(pre) and (("noplay" in k) == (cid == "sup_noid")) and not k.startswith("smoke"))
+        if not ks:
+            continue
+        v = [sups[k]["test"]["models"]["transformer_supervised"]["log_loss"] for k in ks]
+        cards.append({"id": cid, "name": name, "kind": "Deep supervised", "summary": summ,
+                      "arch": ENC.format(players="" if cid == "sup_noid" else " + player embeddings", teams="" if cid == "sup_noid" else " + team embedding") + " BCE on the home-win label at every token; early stopping on 2023 (patience 3).",
+                      "inputs": "Play-token sequence.", "training": "6,404 games, 1999–2022.", "code": "<code>scripts/train_sup.py</code>",
+                      "config": [("Seeds", ", ".join(k.split("_")[1][1:] for k in ks))],
+                      "results": [("Test log loss per seed", ", ".join(f4(x) for x in v), "R15"), ("Features MLP on same plays", "0.4473", "R15")]})
+    return cards
+
+
+def render(cards, head, src):
+    out = []
+    for c in cards:
+        cfg = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in c.get("config", []))
+        res = "".join(f"<li>{lab}: <b>{val}</b> <span class=\"muted\">({rs})</span></li>" for lab, val, rs in c["results"])
+        out.append(f'<article class="card" id="{c["id"]}"><div class="kind">{c["kind"]}</div><h3>{c["name"]}</h3>'
+                   f'<p>{c["summary"]}</p><dl><dt>Architecture</dt><dd>{c["arch"]}</dd>{cfg}'
+                   f'<dt>Inputs</dt><dd>{c["inputs"]}</dd><dt>Training</dt><dd>{c["training"]}</dd>'
+                   + (f'<dt>Readout</dt><dd>{c["readout"]}</dd>' if c.get("readout") else "")
+                   + f'<dt>Code</dt><dd>{c["code"]}</dd></dl><h4>Results</h4><ul class="res">{res}</ul></article>')
+    return '<div class="cards">' + "".join(out) + "</div>"

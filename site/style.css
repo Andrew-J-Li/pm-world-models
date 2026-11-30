@@ -74,8 +74,8 @@ svg .ax { stroke: var(--rule); }
 svg .zero { stroke: var(--muted); stroke-dasharray: 3 3; }
 img.fig { width: 100%; border: 1px solid var(--rule); border-radius: 6px; }
 footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
-.hrows { display: grid; gap: 8px; font-size: 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 14px; }
-.hr { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 7em; gap: 12px; align-items: center; }
+.hrows { display: grid; gap: 10px; font-size: 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 16px 18px; overflow: hidden; }
+.hr { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 10.5em; gap: 14px; align-items: center; }
 .hr .lab small { display: block; color: var(--muted); font-size: 12px; }
 .hr .track { height: 14px; background: var(--tint); border-radius: 2px; }
 .hr .bar { height: 100%; border-radius: 2px; background: var(--accent); }
@@ -84,7 +84,7 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 .hr .bar.bad { background: var(--neg); }
 .hr .bar.clip { background-image: repeating-linear-gradient(90deg, transparent 0 8px, #fff 8px 10px) !important; }
 .hr .val { font-family: var(--mono); font-size: 13px; text-align: right; white-space: nowrap; }
-.hrows .axis { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 7em; gap: 12px; color: var(--muted); font-size: 12px; }
+.hrows .axis { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 10.5em; gap: 14px; color: var(--muted); font-size: 12px; }
 .hrows .axis span:nth-child(2) { display: flex; justify-content: space-between; }
 @media (max-width: 600px) {
   .hr { grid-template-columns: minmax(0, 1fr) 6em; grid-template-areas: "lab val" "track track"; gap: 4px 8px; }
@@ -113,3 +113,9 @@ a.ml:hover { color: var(--accent); }
 td:first-child { white-space: normal; min-width: 9em; }
 td small { font-size: 12px; }
 @media (max-width: 760px) { table { font-size: 13px; } th, td { padding: 6px 6px; } }
+
+.card .kind { font-size: 12px; color: var(--accent); margin-bottom: 2px; }
+.card h4 { font-size: 13px; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
+.card ul.res { margin: 0; padding-left: 18px; font-size: 13px; }
+.card ul.res li { max-width: none; }
+.card dl { grid-template-columns: 7.5em minmax(0, 1fr); }
