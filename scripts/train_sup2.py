@@ -172,7 +172,7 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)

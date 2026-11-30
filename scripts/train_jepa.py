@@ -70,11 +70,13 @@ def token_table(d, z, max_tokens=None, seed=0):
     nxt[:, :-1] = d["prev_num"][:, 1:, 0]          # yards of play t (shown in token t+1)
     ny = nxt[m]
     game = torch.arange(len(m), device=m.device)[:, None].expand_as(m)[m]
+    xs = d["xstate"][m].float() if "xstate" in d else None
     if max_tokens and len(zt) > max_tokens:
         g = torch.Generator(device="cpu").manual_seed(seed)
         sel = torch.randperm(len(zt), generator=g)[:max_tokens].to(zt.device)
         zt, y, st, ny, game = zt[sel], y[sel], st[sel], ny[sel], game[sel]
-    return zt, y, st, ny, game
+        xs = xs[sel] if xs is not None else None
+    return zt, y, st, ny, game, xs
 
 
 def fit_logistic(x, y, wd, steps=300):
@@ -100,7 +102,10 @@ def ridge_r2(xtr, ytr, xva, yva, lam=1e-2):
     return float(1 - (res ** 2).mean() / yva.var())
 
 
-def probes(ztr, ytr, sttr, nytr, zva, yva, stva, nyva):
+XFEATS = []  # D72: names of xstate columns (static, constant within a game) when --state
+
+
+def probes(ztr, ytr, sttr, nytr, zva, yva, stva, nyva, xstr=None, xsva=None):
     mu, sd = ztr.mean(0), ztr.std(0) + 1e-6
     a, b = (ztr - mu) / sd, (zva - mu) / sd
     best = None
@@ -118,6 +123,13 @@ def probes(ztr, ytr, sttr, nytr, zva, yva, stva, nyva):
         j = STATE_COLS.index(n)
         out[f"r2_{n}"] = ridge_r2(a, sttr[:, j], b, stva[:, j])
     out["r2_next_play_yards"] = ridge_r2(a, nytr, b, nyva)  # unpredictable detail
+    # D72 audit: does the latent spend capacity on STATIC kickoff ratings (constant within a game)
+    # at the expense of DYNAMIC play state? Log R2 for the static inputs too.
+    if xstr is not None:
+        for n in ("elo_diff", "d_off_ypp", "d_qb_ypd"):
+            if n in XFEATS:
+                j = XFEATS.index(n)
+                out[f"r2_static_{n}"] = ridge_r2(a, xstr[:, j], b, xsva[:, j])
     return out
 
 
@@ -146,7 +158,11 @@ def main():
     ap.add_argument("--xstate_tag", default="", help="xstate file suffix with --state")
     ap.add_argument("--max_games", type=int, default=0, help="smoke tests only")
     args = ap.parse_args(shlex.split(os.environ.get("JEPA_ARGS", "")))
-    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}{'_novegas' if args.no_vegas else ''}{('_state' + args.xstate_tag) if args.state else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
+    from nflwm.features import CV_SUFFIX
+    tag = (args.tag or "") + CV_SUFFIX if args.tag else None
+    tag = tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}{'_novegas' if args.no_vegas else ''}{('_state' + args.xstate_tag) if args.state else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
+    if not args.tag:
+        tag += CV_SUFFIX  # D72: fold-specific checkpoints never overwrite the main ones
     out_dir = f"{ROOT}/results/jepa"
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -164,7 +180,8 @@ def main():
     n_extra = 0
     if args.state:
         XTAG = args.xstate_tag
-        n_extra = len(json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))["features"])
+        XFEATS[:] = json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))["features"]
+        n_extra = len(XFEATS)
     tr = load([s for s in SPLITS["train"] if s >= args.train_from], dev)
     va = load(SPLITS["val"], dev)
     if args.max_games:
@@ -214,10 +231,10 @@ def main():
                 zva = embed(model, va)
                 ztr = embed(model, tr)
             cpu = lambda d: {k: v.cpu() for k, v in d.items()}
-            v_tab = [t.to(dev) for t in token_table(cpu(va), zva)]
+            v_tab = [t.to(dev) if t is not None else None for t in token_table(cpu(va), zva)]
             # probe fit on tokens from ALL train games: the label is constant within a
             # game, so few games lets the probe memorize game identity (seen in smoke test)
-            t_tab = [t.to(dev) for t in token_table(cpu(tr), ztr, max_tokens=300000)]
+            t_tab = [t.to(dev) if t is not None else None for t in token_table(cpu(tr), ztr, max_tokens=300000)]
             del ztr
             rec["rep_val"] = Mdl.rep_metrics(v_tab[0][torch.randperm(len(v_tab[0]), device=dev)[:20000]])
             # val prediction loss (no grad)
@@ -230,7 +247,7 @@ def main():
                     vl.append(model.loss(b)[1]["pred"])
             rec["val_pred_loss"] = float(np.mean(vl))
             rec["probe_val"] = probes(t_tab[0], t_tab[1], t_tab[2], t_tab[3],
-                                      v_tab[0], v_tab[1], v_tab[2], v_tab[3])
+                                      v_tab[0], v_tab[1], v_tab[2], v_tab[3], t_tab[5], v_tab[5])
         log["epochs"].append(rec)
         print(json.dumps({k: v for k, v in rec.items()}), flush=True)
         json.dump(log, open(f"{out_dir}/{tag}.json", "w"), indent=1)

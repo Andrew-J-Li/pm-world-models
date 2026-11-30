@@ -183,27 +183,30 @@ def qbprior_safe(p):
     return {k: float(v) for k, v in p.items()}
 
 
-def active_qbs(pbp):
-    """Per play: passer of each team's most recent pass EARLIER in this game (causal)."""
+def active_qbs(pbp, nonqb_ids=None):
+    """Per play: passer of each team's most recent pass EARLIER in this game (causal).
+    D72: with nonqb_ids (players rostered only at non-QB positions), trick-play passers (WR/RB/P/K) never
+    become the active QB; passers absent from the rosters (e.g. 1999-2001) are still allowed."""
     p = pbp.sort(["game_id", "play_id"]).select("game_id", "play_id", "posteam", "home_team", "away_team", "passer_player_id",
                                                 "qb_dropback")
     out = []
     for side in ("home", "away"):
-        last = (pl.when((pl.col("posteam") == pl.col(f"{side}_team")) & pl.col("passer_player_id").is_not_null())
+        ok = ~pl.col("passer_player_id").is_in(list(nonqb_ids)) if nonqb_ids is not None else pl.lit(True)
+        last = (pl.when((pl.col("posteam") == pl.col(f"{side}_team")) & pl.col("passer_player_id").is_not_null() & ok)
                 .then(pl.col("passer_player_id")).otherwise(None))
         out.append(p.with_columns(last.alias("_l")).with_columns(
             pl.col("_l").shift(1).forward_fill().over("game_id").alias(f"{side}_qb")).select("game_id", "play_id", f"{side}_qb"))
     return out[0].join(out[1], on=["game_id", "play_id"])
 
 
-def attach(states, pbp_seasons, team, qbs, starters, base=None):
+def attach(states, pbp_seasons, team, qbs, starters, base=None, nonqb_ids=None):
     """Add home_/away_ team state, Elo diff and active-QB state to pre-snap rows."""
     tcols = [c for c in team.columns if c not in ("game_id", "team")]
     out = []
     for s in pbp_seasons:
         p = F.load_pbp([s], base or F.DRIVE_DIR, columns=["game_id", "play_id", "posteam", "home_team", "away_team",
                                                            "passer_player_id", "qb_dropback"])
-        aq = active_qbs(p).with_columns(pl.col("play_id").cast(pl.Int64))
+        aq = active_qbs(p, nonqb_ids).with_columns(pl.col("play_id").cast(pl.Int64))
         st = states.filter(pl.col("season") == s).with_columns(pl.col("play_id").cast(pl.Int64))
         g = p.select("game_id", "home_team", "away_team").unique()
         st = st.join(aq, on=["game_id", "play_id"], how="left").join(g, on="game_id", how="left")

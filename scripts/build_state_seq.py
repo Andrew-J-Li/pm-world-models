@@ -32,6 +32,7 @@ QB = ["qb_ypd", "qb_sr", "qb_sack", "qb_int"]
 INJURY = os.environ.get("INJURY") == "1"               # D68: + in-game injury state (nflwm/injury.py)
 INJ_DIR = os.environ.get("INJ_DIR", "/content/work/data/injury")
 INJ_MIN_PARSE = 0.8                                     # D68 (pre-registered): injury text used only where parse rate >= 0.8
+QB_GATE = os.environ.get("QB_GATE") == "1"             # D72: only rostered QBs can become the active QB
 PLAYX = os.environ.get("PLAYX") == "1"                 # D69: explicit previous-play penalty + play-call extras
 PRESNAP = {"False Start", "Delay of Game", "Defensive Offside", "Encroachment", "Neutral Zone Infraction",
            "Illegal Formation", "Illegal Shift", "Illegal Motion", "Offensive Offside", "Defensive Delay of Game"}
@@ -78,6 +79,12 @@ def prev_play_extras(pbp, rowfilter):
 
 def main():
     team, qbs, starters, _ = S.build(range(1999, 2027), carry=CARRY, qb_reset=QB_RESET)
+    nonqb_ids = None
+    if QB_GATE:
+        ros = pl.read_parquet(os.path.join(F.DRIVE_DIR, "rosters_weekly.parquet"), columns=["gsis_id", "position"]).drop_nulls("gsis_id")
+        ever_qb = set(ros.filter(pl.col("position") == "QB")["gsis_id"].to_list())
+        nonqb_ids = set(ros["gsis_id"].to_list()) - ever_qb
+        print("QB_GATE non-QB passers blocked:", len(nonqb_ids), "ids; ever-QB:", len(ever_qb), flush=True)
     feats = F.CLOCK_FEATURES + [n for _, n in DIFFS] + [f"d_{q}" for q in QB] + ["qb_avail"]
     if INJURY:
         from nflwm import injury as I
@@ -93,7 +100,7 @@ def main():
         st = (pbp.filter(pl.col("play_type").is_in(list(F.PLAY_TYPES)) & pl.col("game_seconds_remaining").is_not_null()
                          & pl.col("result").is_not_null() & (pl.col("result") != 0))
               .select("game_id", "play_id", "season", *F.CLOCK_FEATURES).with_columns(pl.col("play_id").cast(pl.Int64)))
-        st = S.attach(st, [s], team, qbs, starters)
+        st = S.attach(st, [s], team, qbs, starters, nonqb_ids=nonqb_ids)
         cols = {}
         for c, name in DIFFS:
             if c == "elo":
@@ -130,7 +137,7 @@ def main():
     if INJURY:  # home-away injury differences: centre at 0 so the flip (negation) is exact
         for c in I.FEATURES:
             mu[c] = 0.0
-    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE, "playx": PLAYX},
+    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "qb_gate": QB_GATE, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE, "playx": PLAYX},
               open(os.path.join(OUT, f"xstate{TAG}_meta.json"), "w"), indent=1)
     cover = {}
     for s, st in per_season.items():

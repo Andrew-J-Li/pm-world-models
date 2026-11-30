@@ -157,7 +157,7 @@ def main():
               "test", None if res["test"] is None else ({k: round(v["log_loss"], 4) for k, v in res["test"]["models"].items()},
                                                         res["test"]["log_loss_diff_ci95"]), flush=True)
     os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
-    out = f"{ROOT}/results/eval/mlp_probe{'_grid' if os.environ.get('GRID') == '1' else ''}_{len(CKPTS)}ckpts_{CKPTS[0]}.json"
+    out = f"{ROOT}/results/eval/mlp_probe{'_grid' if os.environ.get('GRID') == '1' else ''}_{len(CKPTS)}ckpts_{CKPTS[0]}{F.CV_SUFFIX}.json"
     json.dump(report, open(out, "w"), indent=1)
     print("MLP_DONE", out)
 

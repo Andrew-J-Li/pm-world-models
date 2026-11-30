@@ -667,3 +667,43 @@ smaller or simpler model.
   comparisons. Paired game bootstrap, Holm over these 6.
 - Descriptive only: nflfastR WP (no market) and, on 2025 identical plays, the Kalshi and
   Polymarket mids.
+
+**D72. Audit response: amendment to D71, recorded before any rolling-validation result exists.**
+
+1. **Selection uses blocked rolling validation, not 2023 alone.** 285 games give a paired SE of
+   ~0.003, so the ladder's −0.0039 is only ~1.4 SE, and S7's validation gain did not replicate.
+   - Folds: VAL_SEASON ∈ {2020, 2021, 2022, 2023}; each trains on 1999..Y−1 (`nflwm/features.py`
+     `CV_SUFFIX`); ≈1,100 validation games in total.
+   - One seed per fold (fold index), so the 4 fits average over seasons and seeds together.
+   - Rounds 10–14 on 2023 are now *screening only*. Shortlists from them go to the rolling folds:
+     - Simple: per-play MLP + state (± D69 if round 12 helps).
+     - Sequence: transformer 256×4, window k=0, k=1, GRU, and the two best round-13 sizes.
+     - JEPA: no-market EMA; EMA + state; EMA + state with k ∈ {1, 2, 4}.
+   - Selection: mean of the 4 folds. Ties within one pooled paired SE go to the simpler model.
+   - Disclosed: feature standardisation constants and token vocabularies were fitted on
+     1999–2022, which includes the 2020–22 folds (scale constants only; no labels).
+2. **Prospective confirmation on 2026.** The same three frozen D71 models, with no refitting, are
+   also scored on 2026 weeks 1–12 (~180 games). 2026 has never been used to fit or select
+   anything (D64). 2024–25 stays the primary test but is disclosed as adaptively exposed.
+3. **Active-QB trick plays fixed.** 0.2–0.4% of team-plays (24–43 games per season) had a
+   WR/RB/P/K as the active QB after a trick pass. Passers rostered only at non-QB positions no
+   longer update the active QB (`QB_GATE=1`, tag `_qbg`). Passers absent from rosters
+   (1999–2001) are still allowed. This changes 0.47% of 2023 tokens. All D72 runs use `_qbg`.
+   - Initialisation was already causal: before a team's first pass, the active QB is its
+     previous game's primary passer (`nflwm/strength.py`).
+4. **JEPA static-rating shortcut.** `train_jepa.py` now logs probe R² for static inputs (Elo,
+   team, QB differences) next to the dynamic ones. Round 14 adds a short-horizon JEPA + state
+   (k ∈ {1, 2, 4}).
+5. **Checks completed:**
+   - Market timing: scoring the Kalshi tape mid at the snap, 1 s, 5 s and 30 s before gives
+     log loss 0.5457 / 0.5457 / 0.5456 / 0.5460 (49 games, 7,849 plays). The mid moves 0.02¢
+     in the last second, so the market tie is not post-snap leakage. Rule: last observation
+     (quote, or candle *end*) at or before the snap.
+   - Injury text was parsed from all pbp rows, including the timeout/admin rows excluded only
+     for the timestamp analysis.
+   - nflfastR WP: the model files were first committed 2021-02-05 (nflverse/fastrmodels).
+     Later commits (2022–2025) are labelled re-exports for xgboost compatibility, and no
+     retraining commit was found. So 2024–26 are very likely out of sample (dated, not
+     byte-verified).
+   - The D62 reset rows (3B, 3C) are *retrained* models whose features were rebuilt with zero
+     offseason carryover (CARRY=0, QB_RESET). They are not inference-time ablations.

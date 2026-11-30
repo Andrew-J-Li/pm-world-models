@@ -14,6 +14,14 @@ DRIVE_DIR = os.environ.get("NFLVERSE_DIR", "/content/drive/MyDrive/pm-world-mode
 
 # Seasons used for each split (docs/RESEARCH_PLAN.md §5)
 SPLITS = {"train": list(range(1999, 2023)), "val": [2023], "test": [2024, 2025]}
+# D72 blocked rolling validation: VAL_SEASON=Y trains on 1999..Y-1 and validates on Y (Y <= 2023).
+# The test seasons never move.
+CV_SUFFIX = ""
+if os.environ.get("VAL_SEASON"):
+    _y = int(os.environ["VAL_SEASON"])
+    assert 2005 <= _y <= 2023, "rolling validation folds must be pre-2024"
+    SPLITS = {"train": list(range(1999, _y)), "val": [_y], "test": [2024, 2025]}
+    CV_SUFFIX = f"_cv{_y}"
 
 # Columns that are model outputs, post-play outcomes, or the label itself.
 # None of these may be used as an input to a model of pre-snap state.

@@ -79,7 +79,7 @@ def main():
         rep[arm] = {"n_inputs": len(cols), "cfg": cfg, "val_per_seed": vals, "val_mean": float(np.mean(vals))}
         print("MLPSTATE", arm, len(cols), "inputs", cfg, [round(v, 4) for v in vals], "mean", round(float(np.mean(vals)), 4), flush=True)
     os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
-    json.dump({"rows": {k: J[k].height for k in SPL}, "arms": rep}, open(f"{ROOT}/results/eval/mlp_state.json", "w"), indent=1)
+    json.dump({"rows": {k: J[k].height for k in SPL}, "arms": rep}, open(f"{ROOT}/results/eval/mlp_state{F.CV_SUFFIX}.json", "w"), indent=1)
     print("MLPSTATE_DONE", flush=True)
 
 
