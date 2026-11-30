@@ -104,3 +104,27 @@ tied within 0.002, so RankMe decides → **EMA m=0.996 is the phase-B base model
 4. All configs sit at 0.462–0.470 val WP-probe LL. The raw-feature baselines are 0.4565
    (LR) and 0.4541 (LightGBM). A *linear* probe on z doesn't yet beat hand features;
    the hybrid test addresses whether z adds information.
+
+## R4 — Phase A2: 3 seeds per selected method (val, final epoch)
+
+| Method | WP probe val LL, mean ± sd (seeds 0, 1, 2) | RankMe | per-dim std | R² next-play yds |
+|---|---|---|---|---|
+| random init (untrained, 1 seed) | 0.4673 | 81 | 0.394 | 0.054 |
+| none | 0.4686 ± 0.0011 (0.4696, 0.4674, 0.4688) | 103 ± 5 | 0.013 | 0.050 |
+| EMA m=0.996 | **0.4636 ± 0.0008** (0.4629, 0.4633, 0.4645) | 78 ± 1 | 0.068 | 0.049 |
+| VICReg λ=0.1 | 0.4645 ± 0.0026 (0.4658, 0.4661, 0.4615) | 154 ± 7 | 0.997 | 0.033 |
+| SIGReg λ=1 | 0.4641 ± 0.0039 (0.4621, 0.4616, 0.4687) | 35 ± 2 | 0.93 | 0.033 |
+
+Findings:
+1. **Collapse destroys information on every seed:** `none` is worse than an *untrained*
+   encoder in 3/3 seeds.
+2. **Working anti-collapse gives a small, consistent gain over random init**
+   (≈ 0.003–0.004 LL). EMA is the most stable (sd 0.0008).
+3. **EMA, VICReg and SIGReg are statistically indistinguishable on val** (seed sd is
+   0.001–0.004 and val is only 285 games). SIGReg seed 2 drifted from 0.4627 (epoch 10)
+   to 0.4687 with normal training losses: a representation change, not a training
+   failure. The A1 single-seed ranking (SIGReg > EMA) does not survive seeds.
+4. VICReg and SIGReg both push next-play-yards R² down (0.033 vs ~0.05). They discard
+   more of the unpredictable play-level detail.
+5. The probe weight decay kept landing at the grid edge (1e-5). The final evals use
+   {0, 1e-6, …, 1e-3}.

@@ -1,0 +1,67 @@
+{
+ "args": {
+  "reg": "ema",
+  "seed": 0,
+  "epochs": 30,
+  "bs": 64,
+  "lr": 0.0003,
+  "d": 256,
+  "layers": 4,
+  "lam": 1.0,
+  "ema": 0.996,
+  "horizons": "1",
+  "action": false,
+  "no_players": false,
+  "eval_every": 5,
+  "tag": null,
+  "max_games": 0
+ },
+ "tag": "ema_s0_k1_lam1.0_m0.996",
+ "n_params": 9254144,
+ "n_train_games": 6404,
+ "n_val_games": 285,
+ "epochs": [
+  {
+   "epoch": 1,
+   "train": {
+    "pred": 0.10289133281105814
+   },
+   "elapsed_s": 44.499950885772705,
+   "rep_val": {
+    "rankme": 55.5802001953125,
+    "rankme_frac": 0.21711015701293945,
+    "std_mean": 0.30021730065345764,
+    "std_min": 0.1080867126584053,
+    "dead_dims": 0,
+    "top1_sv_share": 0.5613342523574829,
+    "sigreg_stat": 0.0232892822265625
+   },
+   "val_pred_loss": 0.021258463710546495,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.46637794375419617,
+    "wp_probe_wd": 0.001,
+    "r2_home_score_diff": 0.9979466795921326,
+    "r2_game_seconds_remaining": 0.9914579391479492,
+    "r2_home_has_ball": 0.9963675141334534,
+    "r2_home_yardline_100": 0.9847646355628967,
+    "r2_down": 0.9879048466682434,
+    "r2_ydstogo": 0.993577241897583,
+    "r2_next_play_yards": 0.04942852258682251
+   }
+  },
+  {
+   "epoch": 2,
+   "train": {
+    "pred": 0.050101715001729434
+   },
+   "elapsed_s": 172.70574712753296
+  },
+  {
+   "epoch": 3,
+   "train": {
+    "pred": 0.03089094038425694
+   },
+   "elapsed_s": 232.0979232788086
+  }
+ ]
+}

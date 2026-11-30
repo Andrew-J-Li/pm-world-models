@@ -1,0 +1,179 @@
+{
+ "args": {
+  "reg": "ema",
+  "seed": 0,
+  "epochs": 30,
+  "bs": 64,
+  "lr": 0.0003,
+  "d": 256,
+  "layers": 4,
+  "lam": 1.0,
+  "ema": 0.996,
+  "horizons": "",
+  "action": false,
+  "no_players": true,
+  "eval_every": 5,
+  "tag": null,
+  "max_games": 0
+ },
+ "tag": "ema_s0_noplay_lam1.0_m0.996",
+ "n_params": 9254144,
+ "n_train_games": 6404,
+ "n_val_games": 285,
+ "epochs": [
+  {
+   "epoch": 1,
+   "train": {
+    "pred": 0.1079877252773483
+   },
+   "elapsed_s": 58.801493406295776,
+   "rep_val": {
+    "rankme": 46.68873977661133,
+    "rankme_frac": 0.182377889752388,
+    "std_mean": 0.2931126356124878,
+    "std_min": 0.09226305037736893,
+    "dead_dims": 0,
+    "top1_sv_share": 0.5845755338668823,
+    "sigreg_stat": 0.026339971923828125
+   },
+   "val_pred_loss": 0.02343585379421711,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.46357816457748413,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9981825351715088,
+    "r2_game_seconds_remaining": 0.9924290180206299,
+    "r2_home_has_ball": 0.9955207705497742,
+    "r2_home_yardline_100": 0.9867359399795532,
+    "r2_down": 0.988682746887207,
+    "r2_ydstogo": 0.9936120510101318,
+    "r2_next_play_yards": 0.04850029945373535
+   }
+  },
+  {
+   "epoch": 2,
+   "train": {
+    "pred": 0.05093030841781362
+   },
+   "elapsed_s": 290.7322118282318
+  },
+  {
+   "epoch": 3,
+   "train": {
+    "pred": 0.03045356317911999
+   },
+   "elapsed_s": 330.77078652381897
+  },
+  {
+   "epoch": 4,
+   "train": {
+    "pred": 0.022064560471047264
+   },
+   "elapsed_s": 366.81563329696655
+  },
+  {
+   "epoch": 5,
+   "train": {
+    "pred": 0.018910206245756393
+   },
+   "elapsed_s": 424.4172842502594,
+   "rep_val": {
+    "rankme": 47.70320510864258,
+    "rankme_frac": 0.18634064495563507,
+    "std_mean": 0.22861790657043457,
+    "std_min": 0.08224388211965561,
+    "dead_dims": 0,
+    "top1_sv_share": 0.49079978466033936,
+    "sigreg_stat": 0.029253240966796875
+   },
+   "val_pred_loss": 0.0042197445407509806,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.4620986580848694,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9983411431312561,
+    "r2_game_seconds_remaining": 0.9943045973777771,
+    "r2_home_has_ball": 0.9927861094474792,
+    "r2_home_yardline_100": 0.97926926612854,
+    "r2_down": 0.9713313579559326,
+    "r2_ydstogo": 0.9839645624160767,
+    "r2_next_play_yards": 0.04683411121368408
+   }
+  },
+  {
+   "epoch": 6,
+   "train": {
+    "pred": 0.01724384005854626
+   },
+   "elapsed_s": 686.540459394455
+  },
+  {
+   "epoch": 7,
+   "train": {
+    "pred": 0.016242507439438662
+   },
+   "elapsed_s": 744.1056842803955
+  },
+  {
+   "epoch": 8,
+   "train": {
+    "pred": 0.015775441883666672
+   },
+   "elapsed_s": 777.9457013607025
+  },
+  {
+   "epoch": 9,
+   "train": {
+    "pred": 0.015456839436941802
+   },
+   "elapsed_s": 809.2337362766266
+  },
+  {
+   "epoch": 10,
+   "train": {
+    "pred": 0.01532843206446655
+   },
+   "elapsed_s": 840.7198679447174,
+   "rep_val": {
+    "rankme": 60.97779846191406,
+    "rankme_frac": 0.2381945252418518,
+    "std_mean": 0.12607567012310028,
+    "std_min": 0.06506793200969696,
+    "dead_dims": 0,
+    "top1_sv_share": 0.24652136862277985,
+    "sigreg_stat": 0.01507259521484375
+   },
+   "val_pred_loss": 0.0019803642993792892,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.46094372868537903,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9987078905105591,
+    "r2_game_seconds_remaining": 0.995793342590332,
+    "r2_home_has_ball": 0.9956510663032532,
+    "r2_home_yardline_100": 0.9829213619232178,
+    "r2_down": 0.9777804613113403,
+    "r2_ydstogo": 0.9901872277259827,
+    "r2_next_play_yards": 0.048478007316589355
+   }
+  },
+  {
+   "epoch": 11,
+   "train": {
+    "pred": 0.015249935338402744
+   },
+   "elapsed_s": 959.7119295597076
+  },
+  {
+   "epoch": 12,
+   "train": {
+    "pred": 0.015245734289804896
+   },
+   "elapsed_s": 1016.7215597629547
+  },
+  {
+   "epoch": 13,
+   "train": {
+    "pred": 0.015257813709575942
+   },
+   "elapsed_s": 1075.3695766925812
+  }
+ ]
+}

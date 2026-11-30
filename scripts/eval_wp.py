@@ -74,7 +74,7 @@ def fit_probe(ztr, ytr, zva, yva):
     b = torch.from_numpy((zva - mu) / sd).float().to(dev)
     yt = torch.from_numpy(ytr).float().to(dev)
     best = None
-    for wd in [1e-5, 1e-4, 1e-3]:
+    for wd in [0.0, 1e-6, 1e-5, 1e-4, 1e-3]:  # extended after A2: val picks kept hitting 1e-5 edge
         w = torch.zeros(a.shape[1], device=dev, requires_grad=True)
         c = torch.zeros(1, device=dev, requires_grad=True)
         opt = torch.optim.LBFGS([w, c], lr=1, max_iter=300, line_search_fn="strong_wolfe")
