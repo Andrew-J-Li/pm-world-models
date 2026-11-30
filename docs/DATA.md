@@ -127,8 +127,49 @@ Source: teammate's Kalshi WebSocket collector. Storage: Azure storage account
 
 ### 2.2 NFL-only extract — `tape/nfl/`
 
-*Filter in progress; exact counts, per-category date ranges, game census and
-per-market statistics will be filled in from `tape/nfl/_summary/` when it finishes.*
+Completed 2026-11-30. 1,195 / 1,195 source hours, 0 failures (filter 84 min after an
+orjson restart). 13,524 output files. Summary from `scripts/summarize_kalshi_nfl.py`;
+full tables in `docs/data_profile/kalshi/{categories,series,games}.csv` and
+`summary.json`. Logs and scripts are in `tape/nfl/_logs/`.
+
+**Coverage:** every category has data from **2026-09-15 20:35 UTC → 2026-11-18 05:26 UTC**,
+within the capture hours in §2.1 (598 hours with data; nothing during the Oct 9 → Nov 17
+gap).
+
+**By category** (trades stream; contracts = Kalshi `count_fp`; notional = contracts × price paid by the taker side; spread = median yes ask − yes bid over `ticker` messages, in $):
+
+| Category | Markets (orderbook) | Trades | Contracts | Notional | Median spread | Orderbook size (gz) |
+|---|---:|---:|---:|---:|---:|---:|
+| moneyline (KXNFLGAME) | 212 | 6,922,158 | 1,161.1 M | $523.6 M | $0.01 | 1.8 GB |
+| spread | 8,312 | 2,998,613 | 387.5 M | $190.5 M | $0.13 | 14.7 GB |
+| player_prop | 27,740 | 3,637,458 | 407.8 M | $132.6 M | $0.07 | 19.2 GB |
+| total | 10,457 | 1,771,813 | 224.7 M | $112.7 M | $0.10 | 13.8 GB |
+| team_future | 2,840 | 272,757 | 84.4 M | $21.9 M | $0.02 | 3.9 GB |
+| period_winner | 2,025 | 529,733 | 40.1 M | $17.0 M | $0.05 | 2.8 GB |
+| other (see note) | 12,677 | 131,442 | 22.6 M | $7.5 M | $0.10 | 4.0 GB |
+| team_prop | 3,713 | 171,195 | 8.8 M | $4.0 M | $0.19 | 1.5 GB |
+| player_future | 3,066 | 88,401 | 21.0 M | $3.8 M | $0.09 | 2.3 GB |
+| offseason | 1,432 | 24,986 | 3.2 M | $0.9 M | $0.05 | 0.3 GB |
+| game_other | 567 | 23,805 | 0.8 M | $0.3 M | $0.12 | 0.3 GB |
+
+Total ≈ $1.02 B notional and ≈ 16.6 M trades. The orderbook stream holds ≈ 2.2 B messages
+(mostly `orderbook_delta`) in ≈ 64 GB gzip.
+
+Note: `other` = 92 series my category rules didn't match, mostly player-prop variants
+(`KXNFLESCALATOR*`, `KXNFLLADDER*`), `KXNFLMATCHUP`, survivor-style
+(`KXNFLLASTTOLOSE`), overtime/tie, and season novelty markets. It is not used for WP
+work; refine the rules if those markets are needed.
+
+**Games (moneyline events):** 106 distinct `KXNFLGAME` events traded in the capture.
+**49 games kicked off inside the Sep 15 → Oct 9 window**: all of week 2 (Sep 17–21,
+16 games), week 3 (Sep 24–28, 16), week 4 (Oct 1–5, 16), and week 5's Thursday game
+(Oct 8). These have in-game trading (median 98,168 trades per game, minimum 28,037).
+The other 57 events are later games with pre-game trading only (traded during the
+window or on Nov 17–18). Per-event first/last timestamps and stats are in
+`docs/data_profile/kalshi/games.csv`.
+
+Kalshi split for trading work (D7): weeks 2–3 (32 games) = tuning, weeks 4–5 (17
+games) = test.
 
 Layout:
 ```

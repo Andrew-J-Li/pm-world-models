@@ -185,3 +185,15 @@ JSON, plus 20k-element spread samples pickled between processes). Fix: orjson,
 next to the EMA one. Counterfactual quality may depend on the regularizer, and SIGReg
 was tied for best. It is labeled exploratory; the EMA action model is primary per D29.
 (2) The waiter `pgrep` matched its own shell (`[p]ython3` fix), so it never exited.
+
+**D31. Azure teardown (2026-11-30 ~12:20 UTC).** Deleted the `nfl-filter` VM, OS disk,
+NIC, public IP, NSG and VNet, plus the VM identity's Storage Blob Data Contributor role
+on `kalshiobfdfaed53`. Verified: no `nfl-filter*` resources remain, and the principal
+has 0 role assignments. Kept: `tape/nfl/` (extract, manifests, summary, logs) and
+`tape/nfl-research/ckpt/`. The teammate's resources were not touched. Their ongoing
+costs (notably the running 32-core `kalshi-analysis` VM) were reported to the user.
+Approximate total Azure cost of this work: VM ~6 h × ~$0.35/h + cross-region reads
+(~230 GB × ~$0.02) + transactions ≈ $7–8.
+
+**D32. Kalshi game set:** 49 in-window games (weeks 2–4 complete + week 5 TNF). The
+tuning/test split stays as D7: weeks 2–3 (32 games) / weeks 4–5 (17 games).
