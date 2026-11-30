@@ -236,3 +236,28 @@ autonomous ablation here: the remaining principled steps (rolling retrain or the
 identity-drift test, a stochastic predictor for counterfactuals, the Kalshi backtest)
 are new research directions, not ablations of the current setup, and they deserve the
 user's prioritization.
+
+## Round 2 (2026-11-30, user-requested: identity drift, stochastic predictor, Kalshi backtest)
+
+**D39. Pre-registered round-2 experiments.**
+- **S1 Identity drift.** (a) JEPA without team embeddings and without player
+  embeddings (`--no_players --no_teams`), EMA m=0.996 and SIGReg λ=1, seed 0. (b) A
+  recency retrain: the same configs trained on 2013–2022 only. Readouts: linear probe
+  and the D37 grid MLP. Metric: the val–test gap and test Δ vs the features MLP. The
+  identity hypothesis predicts that removing identity shrinks the val→test gap.
+- **S2 Stochastic predictor.** A mixture-of-Gaussians predictor (K=8, diagonal) in
+  latent space, trained by NLL against EMA targets, 3 seeds. A counterfactual (Lynch;
+  run vs pass at goal-to-go ≤ 2 in val/test seasons) is reported only if all 3 seeds
+  agree in sign and their 95% intervals overlap. WP of a counterfactual = mean over 64
+  samples of probe(sample), not probe(mean).
+- **S3 Kalshi backtest.** WP model = the features MLP (D37 config), refit on
+  1999–2025 (2026 is never used for fitting). Market = Kalshi KXNFLGAME home-team
+  yes bid/ask from `ticker` messages. Signal at each play: model − mid. Trade
+  1 contract at the executable ask/bid at time_of_day + latency L, held to settlement,
+  paying the taker fee 7·p(1−p)¢ rounded up. Entry threshold and L ∈ {5, 15, 30 s}
+  are tuned on weeks 2–3 (32 games), tested once on weeks 4–5 (17 games).
+  Also reported: log loss of model vs market mid on in-game states.
+- **S0 Control: end-to-end supervised transformer.** The same encoder architecture,
+  trained directly on the win label from scratch, with game-level batching, dropout
+  0.3, early stopping on val, 3 seeds. This answers "would a transformer over
+  play-by-play win if trained for WP directly?"
