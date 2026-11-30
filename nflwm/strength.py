@@ -1,0 +1,221 @@
+"""S7 (D49): as-of-kickoff TEAM and QB state, computed only from games strictly before
+the game in question. Replaces static identity embeddings.
+
+No nflfastR model outputs are used (no EP/EPA/WP/CPOE/xpass), only raw yards, downs,
+scores, turnovers, sacks.
+
+Team state (per team, per game, pre-kickoff):
+  elo                       margin-aware Elo (K=20, home 48, 1/3 regression between seasons)
+  off_/def_ rates           EWM (half-life 6 games, 1/3 shrink at season start, prior pseudo-
+                            counts to the league mean) of: yards/play, success rate, points/
+                            drive, turnover rate, sack rate, explosive rate (>=20 yds),
+                            pass rate (offense only meaningful but kept symmetric)
+QB state (per passer, per game, pre-kickoff):
+  yards/dropback, success rate, sack rate, interception rate; EWM by games played,
+  shrunk to the league mean with k=150 dropbacks.
+Active QB at a snap (causal): the passer on the team's most recent pass earlier in this
+game; before the team's first pass, the passer with most dropbacks in its previous game.
+"""
+
+import math
+import os
+
+import numpy as np
+import polars as pl
+
+from . import features as F
+
+DECAY = 0.5 ** (1 / 6)
+SEASON_SHRINK = 2 / 3
+PRIOR_N = 30.0        # pseudo-plays of league-mean prior for team rates
+QB_K = 150.0          # pseudo-dropbacks for QB shrinkage
+RATES = ["ypp", "sr", "to", "sack", "expl", "pass"]
+TEAM_COLS = (["elo"] + [f"off_{r}" for r in RATES] + ["off_ppd"]
+             + [f"def_{r}" for r in RATES] + ["def_ppd"])
+QB_COLS = ["qb_ypd", "qb_sr", "qb_sack", "qb_int", "qb_n"]
+
+
+def _success(df):
+    d, y, togo = pl.col("down"), pl.col("yards_gained").fill_null(0), pl.col("ydstogo")
+    return (((d == 1) & (y >= 0.4 * togo)) | ((d == 2) & (y >= 0.6 * togo))
+            | (d.is_in([3, 4]) & (y >= togo)) | (pl.col("touchdown").fill_null(0) == 1)
+            & (pl.col("td_team") == pl.col("posteam")))
+
+
+def game_stats(seasons, base=None):
+    """Per (game, offense team) counts from raw play-by-play."""
+    cols = ["game_id", "season", "game_date", "posteam", "defteam", "play_type", "down", "ydstogo",
+            "yards_gained", "touchdown", "td_team", "interception", "fumble_lost", "sack",
+            "qb_dropback", "passer_player_id", "fixed_drive", "home_team", "away_team",
+            "home_score", "away_score"]
+    out_t, out_q = [], []
+    for s in seasons:
+        p = F.load_pbp([s], base or F.DRIVE_DIR, columns=cols)
+        p = p.filter(pl.col("play_type").is_in(["run", "pass"]) & pl.col("posteam").is_not_null())
+        p = p.with_columns(sr=_success(p).cast(pl.Float64),
+                           to=(pl.col("interception").fill_null(0) + pl.col("fumble_lost").fill_null(0)).clip(0, 1).cast(pl.Float64),
+                           sack=pl.col("sack").fill_null(0).cast(pl.Float64),
+                           expl=(pl.col("yards_gained").fill_null(0) >= 20).cast(pl.Float64),
+                           pas=(pl.col("play_type") == "pass").cast(pl.Float64),
+                           y=pl.col("yards_gained").fill_null(0).cast(pl.Float64))
+        t = p.group_by(["game_id", "season", "game_date", "posteam", "defteam"]).agg(
+            n=pl.len().cast(pl.Float64), ypp=pl.col("y").sum(), sr=pl.col("sr").sum(), to=pl.col("to").sum(),
+            sack=pl.col("sack").sum(), expl=pl.col("expl").sum(), pas=pl.col("pas").sum(),
+            drives=pl.col("fixed_drive").n_unique().cast(pl.Float64),
+            pts=pl.when(pl.col("posteam").first() == pl.col("home_team").first()).then(pl.col("home_score").first())
+            .otherwise(pl.col("away_score").first()).cast(pl.Float64))
+        out_t.append(t)
+        qb = p.filter((pl.col("qb_dropback").fill_null(0) == 1) & pl.col("passer_player_id").is_not_null())
+        q = qb.group_by(["game_id", "season", "game_date", "posteam", "passer_player_id"]).agg(
+            n=pl.len().cast(pl.Float64), y=pl.col("y").sum(), sr=pl.col("sr").sum(),
+            sack=pl.col("sack").sum(), ints=pl.col("interception").fill_null(0).sum().cast(pl.Float64))
+        out_q.append(q)
+    return pl.concat(out_t), pl.concat(out_q)
+
+
+def elo_table(sched):
+    """Pre-game Elo for home and away, all games in date order."""
+    g = sched.filter(pl.col("home_score").is_not_null()).sort(["gameday", "game_id"])
+    elo, last_season, rows = {}, {}, []
+    for r in g.iter_rows(named=True):
+        for t in (r["home_team"], r["away_team"]):
+            if t not in elo:
+                elo[t] = 1500.0
+            if last_season.get(t) is not None and last_season[t] != r["season"]:
+                elo[t] = 1500 + (elo[t] - 1500) * (2 / 3)
+            last_season[t] = r["season"]
+        h, a = elo[r["home_team"]], elo[r["away_team"]]
+        rows.append((r["game_id"], r["home_team"], h, r["away_team"], a))
+        hfa = 0.0 if (r.get("location") == "Neutral") else 48.0
+        exp_h = 1 / (1 + 10 ** (-(h + hfa - a) / 400))
+        mov = r["home_score"] - r["away_score"]
+        res = 1.0 if mov > 0 else 0.0 if mov < 0 else 0.5
+        wdiff = (h + hfa - a) if mov > 0 else (a - h - hfa)
+        mult = math.log(abs(mov) + 1) * 2.2 / (wdiff * 0.001 + 2.2) if mov != 0 else 1.0
+        d = 20 * mult * (res - exp_h)
+        elo[r["home_team"]] += d
+        elo[r["away_team"]] -= d
+    return pl.DataFrame(rows, schema=["game_id", "home_team", "elo_home", "away_team", "elo_away"], orient="row")
+
+
+def ewm_team(t, prior):
+    """Pre-game EWM rates for each team (offense rows and defense rows)."""
+    keys = ["ypp", "sr", "to", "sack", "expl", "pas"]
+    rows = []
+    for side, team_col in (("off", "posteam"), ("def", "defteam")):
+        st = {}
+        for r in t.sort(["game_date", "game_id"]).iter_rows(named=True):
+            tm = r[team_col]
+            s = st.get(tm)
+            if s is None:
+                s = st[tm] = {"num": {k: 0.0 for k in keys}, "n": 0.0, "pts": 0.0, "drv": 0.0, "season": r["season"]}
+            if s["season"] != r["season"]:
+                for k in keys:
+                    s["num"][k] *= SEASON_SHRINK
+                s["n"] *= SEASON_SHRINK
+                s["pts"] *= SEASON_SHRINK
+                s["drv"] *= SEASON_SHRINK
+                s["season"] = r["season"]
+            rec = {"game_id": r["game_id"], "team": tm}
+            for k in keys:
+                rec[f"{side}_{'pass' if k == 'pas' else k}"] = (s["num"][k] + PRIOR_N * prior[k]) / (s["n"] + PRIOR_N)
+            rec[f"{side}_ppd"] = (s["pts"] + 3 * prior["ppd"]) / (s["drv"] + 3)
+            rows.append((side, rec))
+            for k in keys:
+                s["num"][k] = DECAY * s["num"][k] + r[k]
+            s["n"] = DECAY * s["n"] + r["n"]
+            s["pts"] = DECAY * s["pts"] + r["pts"]
+            s["drv"] = DECAY * s["drv"] + r["drives"]
+    off = pl.DataFrame([r for sd, r in rows if sd == "off"])
+    dff = pl.DataFrame([r for sd, r in rows if sd == "def"])
+    return off.join(dff, on=["game_id", "team"], how="full", coalesce=True)
+
+
+def ewm_qb(q, prior):
+    rows, st = [], {}
+    for r in q.sort(["game_date", "game_id"]).iter_rows(named=True):
+        pid = r["passer_player_id"]
+        s = st.get(pid) or {"n": 0.0, "y": 0.0, "sr": 0.0, "sack": 0.0, "ints": 0.0}
+        n = s["n"]
+        rows.append({"game_id": r["game_id"], "passer_player_id": pid,
+                     "qb_ypd": (s["y"] + QB_K * prior["ypd"]) / (n + QB_K),
+                     "qb_sr": (s["sr"] + QB_K * prior["sr"]) / (n + QB_K),
+                     "qb_sack": (s["sack"] + QB_K * prior["sack"]) / (n + QB_K),
+                     "qb_int": (s["ints"] + QB_K * prior["int"]) / (n + QB_K),
+                     "qb_n": n})
+        st[pid] = {k: DECAY * s[k] + r[k if k != "ints" else "ints"] for k in ("n", "y", "sr", "sack", "ints")}
+    return pl.DataFrame(rows)
+
+
+def build(seasons=range(1999, 2027), base=None, out_dir=None):
+    t, q = game_stats(list(seasons), base)
+    train = t.filter(pl.col("season") <= 2022)
+    prior = {k: float(train[k].sum() / train["n"].sum()) for k in ("ypp", "sr", "to", "sack", "expl", "pas")}
+    prior["ppd"] = float(train["pts"].sum() / train["drives"].sum())
+    qt = q.filter(pl.col("season") <= 2022)
+    qprior = {"ypd": float(qt["y"].sum() / qt["n"].sum()), "sr": float(qt["sr"].sum() / qt["n"].sum()),
+              "sack": float(qt["sack"].sum() / qt["n"].sum()), "int": float(qt["ints"].sum() / qt["n"].sum())}
+    team = ewm_team(t, prior)
+    sched = pl.read_parquet(os.path.join(base or F.DRIVE_DIR, "schedules.parquet"))
+    elo = elo_table(sched)
+    elo_long = pl.concat([elo.select(pl.col("game_id"), pl.col("home_team").alias("team"), pl.col("elo_home").alias("elo")),
+                          elo.select(pl.col("game_id"), pl.col("away_team").alias("team"), pl.col("elo_away").alias("elo"))])
+    team = team.join(elo_long, on=["game_id", "team"], how="left")
+    qbs = ewm_qb(q, qprior)
+    # previous-game starter per team (most dropbacks), for the pre-first-pass fallback
+    starters = (q.sort("n", descending=True).group_by(["game_id", "posteam"], maintain_order=True).first()
+                .sort(["posteam", "game_date"]).with_columns(prev_starter=pl.col("passer_player_id").shift(1).over("posteam"))
+                .select("game_id", pl.col("posteam").alias("team"), "prev_starter"))
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        team.write_parquet(os.path.join(out_dir, "team_state.parquet"))
+        qbs.write_parquet(os.path.join(out_dir, "qb_state.parquet"))
+        starters.write_parquet(os.path.join(out_dir, "starters.parquet"))
+    return team, qbs, starters, {"team_prior": prior, "qb_prior": qbprior_safe(qprior)}
+
+
+def qbprior_safe(p):
+    return {k: float(v) for k, v in p.items()}
+
+
+def active_qbs(pbp):
+    """Per play: passer of each team's most recent pass EARLIER in this game (causal)."""
+    p = pbp.sort(["game_id", "play_id"]).select("game_id", "play_id", "posteam", "home_team", "away_team", "passer_player_id",
+                                                "qb_dropback")
+    out = []
+    for side in ("home", "away"):
+        last = (pl.when((pl.col("posteam") == pl.col(f"{side}_team")) & pl.col("passer_player_id").is_not_null())
+                .then(pl.col("passer_player_id")).otherwise(None))
+        out.append(p.with_columns(last.alias("_l")).with_columns(
+            pl.col("_l").shift(1).forward_fill().over("game_id").alias(f"{side}_qb")).select("game_id", "play_id", f"{side}_qb"))
+    return out[0].join(out[1], on=["game_id", "play_id"])
+
+
+def attach(states, pbp_seasons, team, qbs, starters, base=None):
+    """Add home_/away_ team state, Elo diff and active-QB state to pre-snap rows."""
+    tcols = [c for c in team.columns if c not in ("game_id", "team")]
+    out = []
+    for s in pbp_seasons:
+        p = F.load_pbp([s], base or F.DRIVE_DIR, columns=["game_id", "play_id", "posteam", "home_team", "away_team",
+                                                           "passer_player_id", "qb_dropback"])
+        aq = active_qbs(p).with_columns(pl.col("play_id").cast(pl.Int64))
+        st = states.filter(pl.col("season") == s).with_columns(pl.col("play_id").cast(pl.Int64))
+        g = p.select("game_id", "home_team", "away_team").unique()
+        st = st.join(aq, on=["game_id", "play_id"], how="left").join(g, on="game_id", how="left")
+        for side in ("home", "away"):
+            st = st.join(team.rename({c: f"{side}_{c}" for c in tcols}).rename({"team": f"{side}_team"}),
+                         on=["game_id", f"{side}_team"], how="left")
+            st = st.join(starters.rename({"team": f"{side}_team", "prev_starter": f"{side}_prev_qb"}),
+                         on=["game_id", f"{side}_team"], how="left")
+            st = st.with_columns(pl.coalesce(f"{side}_qb", f"{side}_prev_qb").alias(f"{side}_qb_id"))
+            st = st.join(qbs.rename({c: f"{side}_{c}" for c in QB_COLS}).rename({"passer_player_id": f"{side}_qb_id"}),
+                         on=["game_id", f"{side}_qb_id"], how="left")
+        out.append(st)
+    st = pl.concat(out, how="diagonal_relaxed").with_columns(elo_diff=pl.col("home_elo") - pl.col("away_elo"))
+    return st
+
+
+def state_feature_names(team):
+    tcols = [c for c in team.columns if c not in ("game_id", "team")]
+    return ([f"home_{c}" for c in tcols] + [f"away_{c}" for c in tcols] + ["elo_diff"]
+            + [f"{side}_{c}" for side in ("home", "away") for c in QB_COLS])

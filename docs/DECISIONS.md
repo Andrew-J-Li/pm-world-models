@@ -393,3 +393,24 @@ framework, adopted before S1 test results).**
   bootstrap.
   - *Primary:* overall Δ log loss (expected < MDE ≈ 0.008).
   - *Secondary:* Q4/OT states with |score diff| ≤ 8.
+
+**D49. Static identity embeddings were a design error; replaced by as-of-kickoff
+state (user critique, adopted).** `nn.Embedding` rows per team abbreviation / player ID
+are learned once over 1999–2022, so they encode a franchise's or player's long-run
+average, not current strength. Replacement, **S7 (pre-registered)**:
+- **Team state** before game g, from games strictly before g's date:
+  - Elo: K=20, margin multiplier, home field 48 Elo points, ⅓ regression to 1500 between seasons.
+  - Exponentially weighted (half-life 6 games, ⅓ shrink to league mean at each new season)
+    offense and defense rates: yards/play, success rate (own definition: ≥40% of ydstogo on 1st, ≥60% on 2nd,
+    100% on 3rd/4th), points/drive, turnover rate, sack rate, explosive-play rate (≥20
+    yds), pass rate.
+- **QB state:** the same EWM rates per passer (yards/dropback, success, sack, INT rates),
+  shrunk toward the position mean by prior attempts (k=150). Active QB in-game = the
+  passer on the offense's most recent pass in this game (causal), else the team's
+  previous-game starter.
+- **No nflfastR model outputs**, even lagged (EP/EPA/CPOE may be fit on test seasons).
+- **Tests (test 2024–25 once, paired game bootstrap):**
+  - *Primary:* no-Vegas MLP + state vs no-Vegas MLP. Prediction: recovers a significant
+    part of the 0.036 Vegas gap.
+  - *Secondary:* with-Vegas MLP + state vs with-Vegas MLP (expected ≈ 0), and the
+    transformer with state vectors replacing ID embeddings (after round 3).
