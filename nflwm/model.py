@@ -143,14 +143,16 @@ def vicreg_terms(z, gamma=1.0, eps=1e-4):
     return var, (off ** 2).sum() / z.shape[1]
 
 
-def sigreg(z, n_proj=256, knots=17, t_max=3.0):
+def sigreg(z, n_proj=256, knots=17, t_max=3.0, symmetric=False):
     """SIGReg (LeJEPA): Epps-Pulley statistic on random 1-D projections, comparing each
     projection's empirical characteristic function to the standard normal's."""
     N, D = z.shape
     u = torch.randn(D, n_proj, device=z.device)
     u = u / u.norm(dim=0, keepdim=True)
     p = z @ u                                            # N x P
-    t = torch.linspace(0, t_max, knots, device=z.device)  # integrand is even in t
+    # v1: half-line [0, t_max] (integrand is even). Reference (D44): symmetric [-5, 5].
+    t = (torch.linspace(-t_max, t_max, knots, device=z.device) if symmetric
+         else torch.linspace(0, t_max, knots, device=z.device))
     tp = p[..., None] * t                                # N x P x K
     re, im = torch.cos(tp).mean(0), torch.sin(tp).mean(0)  # P x K
     target = torch.exp(-0.5 * t ** 2)
@@ -180,7 +182,7 @@ def rep_metrics(z):
 class JEPA(nn.Module):
     def __init__(self, n_players, n_teams, reg="sigreg", d=256, layers=4, heads=4,
                  action=False, use_players=True, ema=0.996, lam=1.0, horizons=None,
-                 use_teams=True, mdn=0):
+                 use_teams=True, mdn=0, sigreg_ref=False):
         super().__init__()
         self.reg, self.ema_m, self.lam = reg, ema, lam
         # subset of HORIZONS used as training targets (ablation: [1] = next play only)
@@ -188,6 +190,7 @@ class JEPA(nn.Module):
         self.enc = PlayEncoder(n_players, n_teams, d, layers, heads, use_players=use_players,
                                use_teams=use_teams)
         self.mdn = mdn
+        self.sigreg_ref = sigreg_ref  # D44: LeJEPA reference form
         self.pred = MDNPredictor(n_players, d, action=action, K=mdn) if mdn else Predictor(n_players, d, action=action)
         if reg == "ema":
             self.tgt = copy.deepcopy(self.enc)
@@ -234,7 +237,12 @@ class JEPA(nn.Module):
             loss = loss + self.lam * (25 * var + cov)
             logs.update(var=var.item(), cov=cov.item())
         elif self.reg == "sigreg":
-            sr = sigreg(zv[torch.randperm(len(zv), device=zv.device)[:4096]])
-            loss = loss + self.lam * sr / 4096 * 10
+            sub = zv[torch.randperm(len(zv), device=zv.device)[:4096]]
+            if self.sigreg_ref:  # LeJEPA: (1-lam)*pred + lam*EP(N-scaled), t in [-5,5]
+                sr = sigreg(sub, t_max=5.0, symmetric=True)
+                loss = (1 - self.lam) * pred_loss + self.lam * sr
+            else:                # v1 (rounds 1-2): pred + 10*lam*mean EP
+                sr = sigreg(sub)
+                loss = loss + self.lam * sr / 4096 * 10
             logs.update(sigreg=sr.item())
         return loss, logs

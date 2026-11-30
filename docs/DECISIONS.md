@@ -288,3 +288,19 @@ is rejected a priori because it targets the mean, not P(margin > 0).
 **D43. NFL only (user decision).** No college-football pretraining. The Kalshi
 "offseason" category = `KXNFLDRAFT*` (draft markets) + `KXNEXTTEAMNFL` (player's next
 team). It is relabeled "draft & player moves" in reports.
+
+**D44. SIGReg audit (user question) and a reference-faithful re-run.** Audit of
+`nflwm/model.py::sigreg`:
+- The statistic is correct. NumPy check, N=4096, D=256: N(0,I) 0.54; mean +0.5 241;
+  ×0.1 792; ×3 1047; constant 970; LayerNorm'd Gaussian rows 0.57.
+- **Limitation:** rank-15 data scores only 36. 1-D projection tests are weak against
+  dimensional collapse when marginal variances stay ≈ 1. This explains SIGReg λ=0.1
+  (RankMe 15) in R3.
+- **Deviations from LeJEPA's reference:** (1) t ∈ [0,3] vs [−5,5]: a factor of 2 by
+  symmetry, plus negligible tails; (2) **loss scale**: ours is pred + 10λ·mean-EP,
+  theirs is (1−λ)·pred + λ·N·EP with λ≈0.05. Our selected λ=1 is ≈ 20× weaker than
+  their default, so rounds 1–2 SIGReg results are "SIGReg at our λ grid", not
+  "LeJEPA default"; (3) applied after the encoder LayerNorm (compatible per check);
+  (4) 4,096 correlated tokens per step.
+- **Follow-up (queued after round 2):** `--sigreg_ref` uses the exact reference form,
+  λ ∈ {0.02, 0.05, 0.1}, seed 0, same protocol, val selection, test once.
