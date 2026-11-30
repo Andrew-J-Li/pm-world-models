@@ -431,3 +431,12 @@ Interpretation limits: the field sweep edits one token while history stays fixed
 **D51. S8 (proposed, not started): richer play-call tokens.** Previous-play formation,
 personnel, shotgun/no-huddle, play action, motion, RPO, screen, blitzers (2016+/2022+, with an
 availability flag) in tokens and in the action predictor. Research-only (absent in 2026).
+
+**D52. S7 Elo join bug, found and fixed before any result was used.** nflverse
+play-by-play uses *current* team codes for every season (LA, LAC, LV). nflverse schedules
+use *historical* ones (STL through 2015, SD through 2016, OAK through 2019). Elo computed
+from schedules therefore failed to join for those teams' games in 1999–2019 (~7% of
+training rows got mean-filled Elo; val/test were unaffected). Fix: Elo is computed from
+play-by-play's own game results, so codes are consistent by construction, and the run
+aborts if Elo coverage < 99.9% on any split. The first S7 run was stopped and is
+discarded; no S7 numbers from it were reported.
