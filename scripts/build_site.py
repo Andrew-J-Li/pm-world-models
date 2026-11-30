@@ -122,9 +122,11 @@ def main():
     # ---------------- data
     ps = nfv["pbp"]["per_season"]
     rows = [[s, ps[s]["games"], f'{ps[s]["plays"]:,}', ps[s]["first_date"], ps[s]["last_date"]]
-            for s in ("1999", "2006", "2016", "2022", "2023", "2024", "2025", "2026")]
+            for s in sorted(ps)]  # every season, 1999-2026
     cats = sorted([c for c in kal["categories"] if c["stream"] == "trades"], key=lambda c: -c["notional_usd"])
-    krows = [[c["category"].replace("_", " "), f'{c["trades"]:,}', f'${c["notional_usd"]/1e6:,.1f}M',
+    LABEL = {"offseason": "draft & player moves", "game_other": "other in-game (both teams score, OT…)",
+             "other": "uncategorised (ladders, matchups, novelty)", "period_winner": "quarter / half winner"}
+    krows = [[LABEL.get(c["category"], c["category"].replace("_", " ")), f'{c["trades"]:,}', f'${c["notional_usd"]/1e6:,.1f}M',
               next((f'{x["spread_median"]:.2f}' for x in kal["categories"] if x["stream"] == "orderbook" and x["category"] == c["category"] and x["spread_median"] is not None), "–")]
              for c in cats]
     body = f"""<header class="page"><div class="kicker">Data</div><h1>Twenty-eight seasons of plays, and four weeks of Kalshi</h1>
@@ -136,6 +138,7 @@ def main():
  <div class="stat"><div class="v">49</div><div class="k">NFL games kicked off inside the Kalshi window (weeks 2–4, week-5 TNF)</div></div>
 </div>
 <h2>nflverse play-by-play</h2>
+<p>All 28 seasons. Every one is used: 1999–2022 for training, 2023 for validation, 2024–25 for test. 2026 runs through week 12 and is kept for the Kalshi window.</p>
 {table(["season", "games", "plays", "first", "last"], rows)}
 <p>Play-by-play has 372 columns. Pass depth and air yards exist from 2006. Participation data (formation, personnel, box count, defensive coverage) covers 2016–2025, but <b>2026 is missing</b>, so models that use it can't be applied to the Kalshi window. Injury reports cover 2009–2026.</p>
 <h2>Kalshi NFL extract</h2>

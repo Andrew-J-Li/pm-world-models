@@ -284,3 +284,7 @@ are excluded from evaluation as before. Also (c) multi-task a + b. Judged on tes
 log loss (2024–25), paired game bootstrap; hyperparameters/early stopping on val.
 Motivation: more information per game (~6.4k independent labels). Plain MSE on margin
 is rejected a priori because it targets the mean, not P(margin > 0).
+
+**D43. NFL only (user decision).** No college-football pretraining. The Kalshi
+"offseason" category = `KXNFLDRAFT*` (draft markets) + `KXNEXTTEAMNFL` (player's next
+team). It is relabeled "draft & player moves" in reports.

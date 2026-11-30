@@ -149,7 +149,7 @@ gap).
 | other (see note) | 12,677 | 131,442 | 22.6 M | $7.5 M | $0.10 | 4.0 GB |
 | team_prop | 3,713 | 171,195 | 8.8 M | $4.0 M | $0.19 | 1.5 GB |
 | player_future | 3,066 | 88,401 | 21.0 M | $3.8 M | $0.09 | 2.3 GB |
-| offseason | 1,432 | 24,986 | 3.2 M | $0.9 M | $0.05 | 0.3 GB |
+| offseason (draft & player moves: `KXNFLDRAFT*`, `KXNEXTTEAMNFL`) | 1,432 | 24,986 | 3.2 M | $0.9 M | $0.05 | 0.3 GB |
 | game_other | 567 | 23,805 | 0.8 M | $0.3 M | $0.12 | 0.3 GB |
 
 Total ≈ $1.02 B notional and ≈ 16.6 M trades. The orderbook stream holds ≈ 2.2 B messages
