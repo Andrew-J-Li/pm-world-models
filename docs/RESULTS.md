@@ -387,3 +387,23 @@ first pass; (3) 2026 in-game log loss (0.53–0.57) is far above the 2024–25 t
 **Conclusion:** no model beats the Kalshi moneyline; no tradable edge detected. This
 matches the teammate's crypto-binary finding of a well-calibrated market. With 17 test
 games, absence of evidence ≠ evidence of absence.
+
+## R15 — S0: supervised transformer over plays (the fair deep baseline), 3 seeds
+
+`scripts/train_sup.py` → `results/eval/sup_s{0,1,2}.json`. Same causal transformer as the
+JEPA encoder (4×256, team + player embeddings), trained end-to-end on the win label,
+dropout 0.3, early stopping on 2023. Test 2024–25 once vs the features MLP on identical
+plays (paired game bootstrap).
+
+| seed | val | epochs | test transformer | test MLP | Δ [95% CI] |
+|---|---|---|---|---|---|
+| 0 | 0.4644 | 10 | 0.4697 | 0.4473 | [+0.010, +0.034] |
+| 1 | 0.4614 | 6 | 0.4640 | 0.4473 | [+0.008, +0.027] |
+| 2 | 0.4646 | 7 | 0.4533 | 0.4473 | [−0.000, +0.014] |
+
+Mean 0.4623 ± 0.0083. **The deep transformer does not beat the simple MLP.** It is
+significantly worse on 2/3 seeds and not significantly different on the third. Seed
+variance is large (sd 0.008 ≈ one MDE). Its val loss (~0.463) also trails the MLP's
+(0.4523), so the gap is not just val→test drift. Overtime is especially poor
+(0.56–0.69). Next: S0b (no identity embeddings) and S5 (multi-task, flip, JEPA
+init) in round 3 test whether identity shortcuts and sparse supervision are why.

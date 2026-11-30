@@ -11,12 +11,14 @@ import json
 import os
 import statistics as st
 
+import numpy as np
+
 R = "results"
 OUT = "site"
 BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
          ("jepa.html", "JEPA"), ("probes.html", "Probes"), ("winprob.html", "Win probability"),
-         ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("limits.html", "Limits")]
+         ("football.html", "Football IQ"), ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("limits.html", "Limits")]
 FOOT = ("nflverse play-by-play 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (each frozen config evaluated once) · "
         "Kalshi NFL tape 2026-09-15 → 10-09 · CIs: paired game-level bootstrap.")
 
@@ -91,6 +93,48 @@ def hrows(rows, ref, cap):
     return '<div class="hrows">' + "".join(out) + "</div>"
 
 
+def heat(v, lo, hi):
+    """Sequential light->blue colour for v in [lo, hi]."""
+    if v is None:
+        return "#eceff3"
+    t = max(0.0, min(1.0, (v - lo) / (hi - lo)))
+    c0, c1 = (238, 242, 253), (31, 58, 160)
+    return "#%02x%02x%02x" % tuple(round(a + (b - a) * t) for a, b in zip(c0, c1))
+
+
+def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"):
+    """A football field (offense driving left->right) with heat strips over it.
+    strips: list of (label, [(yards_to_goal_lo, yards_to_goal_hi, value), ...])."""
+    W, lab_w, ez = 980, 150, 50
+    fx0, fx1 = lab_w + ez, W - ez
+    row_h, gap, top = 26, 8, 30
+    H = top + len(strips) * (row_h + gap) + 34
+    X = lambda ytg: fx0 + (100 - ytg) / 100 * (fx1 - fx0)   # yards-to-goal 100 = own goal line (left)
+    g = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="football field heatmap">',
+         f'<rect x="{lab_w}" y="{top - 14}" width="{W - lab_w}" height="{H - top + 4}" fill="#2f7d32" rx="4"/>',
+         f'<rect x="{lab_w}" y="{top - 14}" width="{ez}" height="{H - top + 4}" fill="#225c25"/>',
+         f'<rect x="{W - ez}" y="{top - 14}" width="{ez}" height="{H - top + 4}" fill="#225c25"/>']
+    for yd in range(10, 100, 10):
+        x = fx0 + yd / 100 * (fx1 - fx0)
+        num = yd if yd <= 50 else 100 - yd
+        g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 14}" y2="{H - 10}" stroke="#ffffff" stroke-opacity=".55"/>')
+        g.append(f'<text x="{x:.1f}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:12px">{num}</text>')
+    g.append(f'<text x="{lab_w + ez/2}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:10px">own EZ</text>')
+    g.append(f'<text x="{W - ez/2}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:10px">opp EZ</text>')
+    for i, (label, cells) in enumerate(strips):
+        y = top + i * (row_h + gap)
+        g.append(f'<text x="{lab_w - 10}" y="{y + row_h/2 + 4}" text-anchor="end" style="fill:#16181d;font-size:12px;font-family:Inter,system-ui">{label}</text>')
+        for a, b, v in cells:
+            x0, x1 = X(b), X(a)
+            g.append(f'<rect x="{x0:.1f}" y="{y}" width="{max(x1 - x0 - 1, 1):.1f}" height="{row_h}" fill="{heat(v, lo, hi)}" fill-opacity=".95"/>')
+            if v is not None and x1 - x0 > 34:
+                txt = f"{v:.2f}"
+                col = "#fff" if (v - lo) / (hi - lo) > .55 else "#16181d"
+                g.append(f'<text x="{(x0 + x1)/2:.1f}" y="{y + row_h/2 + 4}" text-anchor="middle" style="fill:{col};font-size:11px">{txt}</text>')
+    g.append("</svg>")
+    return '<div class="chart" style="padding:10px">' + "".join(g) + "</div>"
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     base = jl(f"{R}/baselines.json")
@@ -143,6 +187,7 @@ def main():
  <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, every training run.</div></a>
  <a href="probes.html"><div class="t">Probes</div><div class="d">Frozen latents vs handcrafted, untrained and supervised bars; the identity-memorisation diagnosis.</div></a>
  <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP on the same 90,913 test plays.</div></a>
+ <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes and play-call anticipation, vs real outcomes.</div></a>
  <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Action-conditioned prediction and the Super Bowl XLIX goal-line call.</div></a>
  <a href="kalshi.html"><div class="t">Kalshi</div><div class="d">Market calibration, clock alignment, and a hold-to-settlement backtest.</div></a>
  <a href="limits.html"><div class="t">Limits</div><div class="d">Assumptions, known shortfalls, next experiments, and how to reproduce.</div></a>
@@ -338,6 +383,46 @@ def main():
 <p><b>The learned latents sit between the no-Vegas and with-Vegas models,</b> even though the JEPA tokens include the spread. They encode it less usefully than a plain feature does.</p>"""
     page("winprob.html", body)
 
+    # ================= football IQ (interpretability)
+    it = jl(f"{R}/eval/interpret.json")
+    body = head("Interpretability", "Does the JEPA understand football?",
+                "Probes and counterfactual sweeps on 2023 games, always shown next to the real outcomes and an untrained-encoder control.")
+    if it:
+        enc = [k for k in it if isinstance(it[k], dict) and "field_sweep" in it[k]]
+        names = {"ema_s0_lam1.0_m0.996": "JEPA (EMA)", "ema_s0_noplay_noteam_lam1.0_m0.996": "JEPA, no IDs", "rand_init_s0": "untrained control"}
+        bins10 = lambda curve: [(lo, lo + 10, float(np.mean([c["wp"] for c in curve if lo < c["yardline_100"] <= lo + 10])))
+                                for lo in range(0, 100, 10)]
+        emp = [(e["yd_lo"], e["yd_hi"], e["home_win"]) for e in it["empirical_field_winrate_home_offense_1st10"]]
+        strips = [("real outcomes", emp)] + [(names.get(k, k), bins10(it[k]["field_sweep"])) for k in enc]
+        body += "<h2>Where is the ball worth more?</h2><p>Real 1st-and-10 snaps (quarters 1–3, score within 7). The ball is moved to every yard line in the current play only, and the model's win probability for the offense is read off. The top strip is what actually happened in 2023.</p>"
+        body += field_svg(strips, 0.35, 0.75)
+        body += "<p class=\"muted\">Offense drives left to right. Darker means higher home-offense win probability.</p>"
+        for k in enc:
+            dg = it[k]["drive_grid"]
+            strips = []
+            for down in (1, 2, 3, 4):
+                strips.append((f"real · {down} down", [(g["yd_lo"], g["yd_lo"] + 10, g["p_td"]) for g in it["empirical_drive_grid"] if g["down"] == down]))
+                strips.append((f"{names.get(k, k)} · {down} down", [(g["yd_lo"], g["yd_lo"] + 10, g["p_td"]) for g in dg if g["down"] == down]))
+            body += f"<h2>Chance this drive ends in a touchdown · {names.get(k, k)}</h2>" + field_svg(strips, 0.0, 0.9)
+        prow = []
+        for k in enc:
+            r = it[k]["pass_probe_logloss"]
+            prow.append([names.get(k, k), f4(r["latent"]), f4(r["raw_state"]), f4(r["base_rate"])])
+        body += "<h2>Does it anticipate the play call?</h2><p>A probe predicts whether the next play is a pass. The call itself is never in the token; it has to come from the situation and the game so far.</p>"
+        body += table(["encoder", "latent probe", "raw-state probe", "base rate"], prow)
+        k0 = enc[0]
+        pg = it[k0]["pass_grid"]
+        body += table(["down", "to go", "actual pass rate", f"{names.get(k0, k0)}", "raw state"],
+                      [[g["down"], g["togo"], f'{g["actual"]:.2f}', f'{g["latent"]:.2f}', f'{g["raw_state"]:.2f}'] for g in pg if g["actual"] is not None])
+        pc = it[k0]["pc_corr"]
+        body += "<h2>What do the main directions of the latent encode?</h2>" + table(
+            ["component", "variance share"] + list(next(iter(pc.values())).keys()),
+            [[n, f'{it[k0]["pc_var_share"][i]:.2f}'] + [f'{v:.2f}' for v in pc[n].values()] for i, n in enumerate(pc)])
+        body += "<p class=\"muted\">|correlation| between each principal component and a football variable (2023 tokens). The field sweep edits one play while the game history stays fixed, so it is off-distribution. Probes show decodability, not that the model uses the variable.</p>"
+    else:
+        body += pending("Running (queued after the deep-transformer round): a field-value sweep drawn on a football field next to real 2023 outcomes, a touchdown-probability map by down and yard line, play-call anticipation by down and distance, and what the latent's main directions encode. Each comes with an untrained-encoder control.")
+    page("football.html", body)
+
     # ================= counterfactuals
     crow = []
     names = list(cf["ema_s0_act_lam1.0_m0.996"]["lynch"]["counterfactuals"])
@@ -396,7 +481,7 @@ def main():
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised transformers), <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
     page("limits.html", body)
-    for old in ("jepa_old.html", "football.html"):
+    for old in ("jepa_old.html",):
         if os.path.exists(os.path.join(OUT, old)):
             os.remove(os.path.join(OUT, old))
     print("site built:", sorted(os.listdir(OUT)))
