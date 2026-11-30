@@ -1,0 +1,30 @@
+"""Launch a queue of train_jepa.py runs as detached subprocesses on the Colab VM,
+N at a time (small models share one GPU). Returns immediately; progress lives in
+$NFLWM_ROOT/logs/*.log and the results JSONs.
+
+    colab exec -s gpu -f scripts/sweep.py --env SWEEP="--reg ema --seed 0;--reg none --seed 0" --env PAR=3
+"""
+
+import os
+import subprocess
+import sys
+
+ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
+LOGS = os.path.join(ROOT, "logs")
+os.makedirs(LOGS, exist_ok=True)
+runs = [r.strip() for r in os.environ["SWEEP"].split(";") if r.strip()]
+par = int(os.environ.get("PAR", "3"))
+
+# a tiny shell queue: xargs -P runs `par` jobs at a time, fully detached (setsid/nohup)
+qfile = os.path.join(LOGS, f"queue_{os.getpid()}.txt")
+with open(qfile, "w") as f:
+    f.write("\n".join(runs) + "\n")
+env_prefix = " ".join(f"{k}={v}" for k, v in os.environ.items()
+                      if k in ("NFLWM_ROOT", "SEQ_DIR", "NFLVERSE_DIR"))
+job = (f'tag=$(echo "$0" | tr -c "a-zA-Z0-9._-" "_"); '
+       f'{env_prefix} JEPA_ARGS="$0" {sys.executable} /content/train_jepa.py '
+       f'> {LOGS}/"$tag".log 2>&1')
+cmd = f"cat {qfile} | xargs -P {par} -I{{}} bash -c '{job}' {{}}"
+subprocess.Popen(["setsid", "nohup", "bash", "-c", cmd], stdout=open(os.path.join(LOGS, "sweep.out"), "a"),
+                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}")

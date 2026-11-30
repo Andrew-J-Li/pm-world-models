@@ -9,7 +9,7 @@ sys.path.insert(0, "/content")
 from nflwm import seq  # noqa: E402
 from nflwm.features import SPLITS  # noqa: E402
 
-OUT = "/content/drive/MyDrive/pm-world-models/data/seq"
+OUT = os.environ.get("SEQ_DIR", "/content/drive/MyDrive/pm-world-models/data/seq")
 os.makedirs(OUT, exist_ok=True)
 vp = os.path.join(OUT, "vocab.json")
 if os.path.exists(vp):

@@ -10,7 +10,7 @@ import os
 import numpy as np
 import polars as pl
 
-DRIVE_DIR = "/content/drive/MyDrive/pm-world-models/data/nflverse"
+DRIVE_DIR = os.environ.get("NFLVERSE_DIR", "/content/drive/MyDrive/pm-world-models/data/nflverse")
 
 # Seasons used for each split (docs/RESEARCH_PLAN.md §5)
 SPLITS = {"train": list(range(1999, 2023)), "val": [2023], "test": [2024, 2025]}

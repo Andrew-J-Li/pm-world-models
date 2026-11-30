@@ -21,8 +21,9 @@ import torch  # noqa: E402
 from nflwm import model as Mdl  # noqa: E402
 from nflwm.features import SPLITS  # noqa: E402
 
-ROOT = "/content/drive/MyDrive/pm-world-models"
-SEQ = f"{ROOT}/data/seq"
+ROOT = os.environ.get("NFLWM_ROOT", "/content/drive/MyDrive/pm-world-models")
+SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
+AMP = False
 KEYS = ["state", "prev_cat", "prev_num", "prev_players", "act_cat", "act_players", "mask",
         "label", "teams"]
 
@@ -124,22 +125,30 @@ def main():
     ap.add_argument("--d", type=int, default=256)
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--lam", type=float, default=1.0)
+    ap.add_argument("--ema", type=float, default=0.996)
     ap.add_argument("--action", action="store_true")
     ap.add_argument("--no_players", action="store_true")
     ap.add_argument("--eval_every", type=int, default=5)
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--max_games", type=int, default=0, help="smoke tests only")
     args = ap.parse_args(shlex.split(os.environ.get("JEPA_ARGS", "")))
-    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}_lam{args.lam}"
+    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
     out_dir = f"{ROOT}/results/jepa"
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
+    global AMP
+    # bf16 autocast only where supported natively (L4/A100); T4 runs fp32 (small model)
+    AMP = dev == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     tr, va = load(SPLITS["train"], dev), load(SPLITS["val"], dev)
+    if args.max_games:
+        tr = {k: v[:args.max_games] for k, v in tr.items()}
+        va = {k: v[:args.max_games // 4] for k, v in va.items()}
     model = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=args.reg,
                      d=args.d, layers=args.layers, action=args.action,
-                     use_players=not args.no_players, lam=args.lam).to(dev)
+                     use_players=not args.no_players, lam=args.lam, ema=args.ema).to(dev)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr,
                             weight_decay=0.05)
     n = len(tr["mask"])
@@ -158,7 +167,7 @@ def main():
             b = batch_of(tr, perm[i * args.bs:(i + 1) * args.bs])
             if not args.action:
                 b.pop("act_cat"), b.pop("act_players")
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            with torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
                 loss, logs = model.loss(b)
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -171,14 +180,17 @@ def main():
         rec = {"epoch": ep + 1, "train": agg, "elapsed_s": time.time() - t0}
         if (ep + 1) % args.eval_every == 0 or ep == 0 or ep + 1 == args.epochs:
             model.eval()
-            with torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            with torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
                 zva = embed(model, va)
-                ztr = embed(model, {k: v[:1500] for k, v in tr.items()})
+                ztr = embed(model, tr)
             v_tab = token_table(va, zva)
-            t_tab = token_table({k: v[:1500] for k, v in tr.items()}, ztr, max_tokens=150000)
+            # probe fit on tokens from ALL train games: the label is constant within a
+            # game, so few games lets the probe memorize game identity (seen in smoke test)
+            t_tab = token_table(tr, ztr, max_tokens=300000)
+            del ztr
             rec["rep_val"] = Mdl.rep_metrics(v_tab[0][torch.randperm(len(v_tab[0]))[:20000]])
             # val prediction loss (no grad)
-            with torch.no_grad(), torch.autocast(dev, dtype=torch.bfloat16, enabled=dev == "cuda"):
+            with torch.no_grad(), torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
                 vl = []
                 for i in range(0, len(va["mask"]), 64):
                     b = batch_of(va, slice(i, i + 64))

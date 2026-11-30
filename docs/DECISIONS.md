@@ -1,0 +1,139 @@
+# Decision log
+
+Each entry gives the decision, the alternatives considered, and why. Newest last.
+
+## Data and infrastructure
+
+**D1. Process the Kalshi tape on Azure, not locally.** Alternatives: download (~230 GB
+of football order books) or Colab (cross-cloud egress ~$20, slow). Chosen: a temporary
+VM next to the storage, writing an NFL-only extract back to `tape/nfl/`. Why: the user
+wants minimal local disk use, there's no egress cost, and it's fast.
+
+**D2. VM in northcentralus (8 cores) instead of centralus.** centralus was over its
+10-vCPU quota (38 used by the teammate's VMs). The user picked the quota-compatible
+option over requesting an increase or sharing the busy analysis VM. Cost: ~$5–7
+including cross-region reads.
+
+**D3. Filter by series name, split by category, keep lines byte-identical.** Why:
+- The `regime=football` folders contain every sport.
+- The teammate found that filtering by ticker list silently dropped markets, so we
+  filter by series.
+- Byte-identical lines keep the extract re-parseable with the original schema.
+- Category folders (moneyline, spread, props, ...) make the WP work cheap and allow a
+  per-market-type analysis.
+- One merged file per hour avoids ~$6 of per-file write fees.
+
+**D4. Switch the filter's JSON parser to orjson mid-run.** The job was CPU-bound
+(~50% of lines mention NFL). The job is resumable via per-hour manifests, so the
+restart was safe.
+
+**D5. Polymarket dropped as a venue.** The captured sports tape has 0 NFL tokens. Not a
+choice, a data limitation. Tapes are kept separate in any case.
+
+**D6. nflverse in Google Drive, loaded per season.** Loading all 28 seasons × 372
+columns at once runs out of memory on a standard Colab runtime, so everything (fetch,
+profile, features) works one season at a time.
+
+## Modeling protocol
+
+**D7. Splits: train 1999–2022, val 2023, test 2024–25 (WP). The Kalshi 2026 window is
+split weeks 2–3 (tune) / weeks 4–5 (test).** Alternatives: random play/game splits
+(leak team-season strength and rule eras) or rolling-origin CV (more compute). Time
+splits match deployment and the rule-change non-stationarity.
+
+**D8. Ties dropped from WP training and eval.** About 0.2% of games. The label is
+undefined, and treating them as 0.5 would distort log loss.
+
+**D9. nflfastR WP is a reference, not a competitor.** It was fit on all seasons,
+including our test seasons, so it has an in-sample advantage. It is reported with a
+"(ref, in-sample)" tag.
+
+**D10. Game-level block bootstrap for all CIs.** Plays within a game share the
+outcome label, so play-level CIs would be far too narrow.
+
+**D11. Baseline tuning budget.** LR: 4 values of C. LightGBM: a 4-config grid with
+early stopping on val. This is small but proportionate. The point is a strong,
+honestly-tuned bar, not a leaderboard.
+
+## JEPA design
+
+**D12. Token t = pre-snap state of play t + the observed outcome of play t−1.** The
+outcome of play t is never in token t. The play-t action is stored separately and only
+used by the action-conditioned predictor (ablation), never by the encoder. Why: this
+makes every latent z_t a legitimate pre-snap belief state, so a WP probe on z_t is
+leak-free.
+
+**D13. Player vocabulary from train seasons only, with min 20 touches.** Players unseen
+in training map to `<unk>`. That is a deliberate cold start for 2024+ rookies, so the
+test reflects deployment.
+
+**D14. Four anti-collapse variants trained identically:** EMA+stop-grad, VICReg, SIGReg
+(LeJEPA/LeWorldModel, end-to-end), and none (control). Same encoder, predictor, data,
+optimizer and epochs; only the regularizer and target path differ. Three seeds each.
+Why: the methods half of the talk is about which of these work, so everything else is
+held fixed.
+
+**D15. Multi-horizon targets k ∈ {1, 2, 4, 8, 16, 32} plays.** A single k=1 target
+mostly rewards copying the current state (the next state is nearly identical).
+Longer horizons force the latent to encode where the game is going, which is what WP
+needs. A single-k run is an ablation.
+
+**D16. Representation metrics on val every 5 epochs:**
+- RankMe (effective rank), per-dimension std, dead dims, top singular value share,
+  and the SIGReg normality statistic (computed for all variants, not just SIGReg).
+- Linear probes for WP, score, clock, possession, field position, down and distance.
+- R² for next-play yards, a detail that is unpredictable from the pre-snap state.
+  High R² there would be a red flag for leakage.
+
+## Scope
+
+**D17. No slide deck** (user's choice). Cut order if time runs short: rollout
+consistency → trading backtest → player value. The collapse ablations, the WP
+comparison and the Lynch case study are kept.
+
+## Engineering issues found in smoke tests (2026-11-30)
+
+**D18. The WP probe is fit on tokens from all 6,404 training games, not a subset.** The
+smoke test (300 games) gave a probe val log loss of 0.78, worse than a coin flip. The
+win label is constant within a game, and z carries team/player identity, so with few
+games a linear probe memorizes game identity. Sampling 300k tokens across all train
+games, with weight decay chosen on val, removes that failure.
+
+**D19. Embedding init std 0.02 (GPT-style) instead of PyTorch's N(0,1).** About 10
+summed N(0,1) embeddings per token (players, teams, play-type categories, position)
+swamped the linear projection of the 16 numeric state features. At init, linear probes
+recovered score diff with R² ≈ 0.03. Small init keeps the state signal visible from
+step 0. It is the same for every variant, so the ablation stays fair.
+
+**D20. The GPU session builds its own copy of the data instead of using Drive.**
+Mounting Drive on a new Colab VM needs an interactive browser approval, and the user
+is away. The GPU VM re-fetches nflverse and rebuilds the sequences with identical code
+and a train-only vocabulary (deterministic). Small result JSONs are copied back. This
+adds ~5 min; nothing about the data changes.
+
+**D21. T4 instead of L4.** Two L4 allocation attempts timed out. T4 has no native bf16,
+so the runs are fp32. Mixed precision is enabled automatically only on GPUs with native
+bf16. The model is small (~5M params), so fp32 on T4 is fast enough.
+
+**D22. Parallel runs on one GPU.** The models are small, so 3 runs share the T4 via a
+detached `xargs -P` queue (`scripts/sweep.py`). That is ~3× throughput, and runs don't
+depend on the CLI connection staying open.
+
+## Ablation A: anti-collapse methods
+
+**D23. Phase A1 picks each method's strength on val (seed 0); phase A2 then runs 3
+seeds at the chosen strength.**
+- Grids: VICReg λ ∈ {0.1, 1, 10}, SIGReg λ ∈ {0.1, 1, 10}, EMA momentum ∈ {0.99,
+  0.996}, plus `none`.
+- 30 epochs, d=256, 4 layers (5.4M params), batch 64 games, AdamW 3e-4 one-cycle.
+  Identical across methods.
+- **Selection criterion (pre-declared): final-epoch val WP-probe log loss.** Ties within
+  0.002 are broken by higher RankMe. The talk is about representations that are useful
+  downstream, so a downstream metric selects. RankMe and the other collapse metrics
+  are reported for every config, not used to select.
+- Why tune per method: a single shared λ would favor whichever method's default scale
+  happens to fit.
+
+Timing (T4, fp32): 20 s/epoch for one run alone. After a single epoch, SIGReg λ=1
+already reached WP-probe val log loss 0.464 (raw-feature LR: 0.4565, LightGBM 0.454).
+Linear probes: score diff R² 0.987, clock 0.97. Next-play yards R² 0.044.

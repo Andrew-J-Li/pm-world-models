@@ -43,6 +43,12 @@ class PlayEncoder(nn.Module):
         self.tf = nn.TransformerEncoder(layer, layers)
         self.norm = nn.LayerNorm(d)
         self.register_buffer("causal", torch.triu(torch.ones(max_len, max_len, dtype=torch.bool), 1))
+        for m in self.modules():  # GPT-style small init so embeddings don't swamp the state signal
+            if isinstance(m, nn.Embedding):
+                nn.init.normal_(m.weight, std=0.02)
+                if m.padding_idx is not None:
+                    with torch.no_grad():
+                        m.weight[m.padding_idx].zero_()
 
     def forward(self, b):
         x = (self.state(b["state"]) + self.prev_num(b["prev_num"])
