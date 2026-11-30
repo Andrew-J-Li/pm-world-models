@@ -50,7 +50,7 @@ def embed(model, d, bs=256):
     zs = []
     for i in range(0, len(d["mask"]), bs):
         b = batch_of(d, slice(i, i + bs))
-        zs.append(model.enc(b).float())
+        zs.append(model.enc(b).float().cpu())  # keep big embeddings off the GPU
     return torch.cat(zs)
 
 
@@ -153,17 +153,18 @@ def main():
                             weight_decay=0.05)
     n = len(tr["mask"])
     steps_per_epoch = math.ceil(n / args.bs)
-    total = args.epochs * steps_per_epoch
+    total = max(args.epochs * steps_per_epoch, 1)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, args.lr, total_steps=total, pct_start=0.05)
     log = {"args": vars(args), "tag": tag, "n_params": sum(p.numel() for p in model.parameters()),
            "n_train_games": n, "n_val_games": len(va["mask"]), "epochs": []}
     print(tag, "params", log["n_params"], "train games", n, flush=True)
     t0 = time.time()
-    for ep in range(args.epochs):
+    # --epochs 0 = random-init control: evaluate the untrained encoder once
+    for ep in range(max(args.epochs, 1)):
         model.train()
         perm = torch.randperm(n, device=dev)
         agg = {}
-        for i in range(steps_per_epoch):
+        for i in range(steps_per_epoch if args.epochs else 0):
             b = batch_of(tr, perm[i * args.bs:(i + 1) * args.bs])
             if not args.action:
                 b.pop("act_cat"), b.pop("act_players")
@@ -177,18 +178,19 @@ def main():
             model.update_ema()
             for k, v in logs.items():
                 agg[k] = agg.get(k, 0) + v / steps_per_epoch
-        rec = {"epoch": ep + 1, "train": agg, "elapsed_s": time.time() - t0}
-        if (ep + 1) % args.eval_every == 0 or ep == 0 or ep + 1 == args.epochs:
+        rec = {"epoch": ep + 1 if args.epochs else 0, "train": agg, "elapsed_s": time.time() - t0}
+        if (ep + 1) % args.eval_every == 0 or ep == 0 or ep + 1 >= args.epochs:
             model.eval()
             with torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
                 zva = embed(model, va)
                 ztr = embed(model, tr)
-            v_tab = token_table(va, zva)
+            cpu = lambda d: {k: v.cpu() for k, v in d.items()}
+            v_tab = [t.to(dev) for t in token_table(cpu(va), zva)]
             # probe fit on tokens from ALL train games: the label is constant within a
             # game, so few games lets the probe memorize game identity (seen in smoke test)
-            t_tab = token_table(tr, ztr, max_tokens=300000)
+            t_tab = [t.to(dev) for t in token_table(cpu(tr), ztr, max_tokens=300000)]
             del ztr
-            rec["rep_val"] = Mdl.rep_metrics(v_tab[0][torch.randperm(len(v_tab[0]))[:20000]])
+            rec["rep_val"] = Mdl.rep_metrics(v_tab[0][torch.randperm(len(v_tab[0]), device=dev)[:20000]])
             # val prediction loss (no grad)
             with torch.no_grad(), torch.autocast(dev, dtype=torch.bfloat16, enabled=AMP):
                 vl = []

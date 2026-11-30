@@ -25,6 +25,17 @@ job = (f'tag=$(echo "$0" | tr -c "a-zA-Z0-9._-" "_"); '
        f'{env_prefix} JEPA_ARGS="$0" {sys.executable} /content/train_jepa.py '
        f'> {LOGS}/"$tag".log 2>&1')
 cmd = f"cat {qfile} | xargs -P {par} -I{{}} bash -c '{job}' {{}}"
-subprocess.Popen(["setsid", "nohup", "bash", "-c", cmd], stdout=open(os.path.join(LOGS, "sweep.out"), "a"),
-                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
-print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}")
+proc = subprocess.Popen(["setsid", "nohup", "bash", "-c", cmd],
+                        stdout=open(os.path.join(LOGS, "sweep.out"), "a"),
+                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}", flush=True)
+# BLOCK=1: keep this kernel execution alive until the queue finishes. Colab reclaims
+# GPU VMs whose kernel looks idle; detached-only sweeps were lost that way (R2b).
+if os.environ.get("BLOCK") == "1":
+    import time
+    while proc.poll() is None:
+        time.sleep(60)
+        done = subprocess.run(f"grep -l TRAIN_DONE {LOGS}/*.log 2>/dev/null | wc -l", shell=True,
+                              capture_output=True, text=True).stdout.strip()
+        print(time.strftime("%H:%M:%S"), f"done {done}/{len(runs)}", flush=True)
+    print("SWEEP_FINISHED", flush=True)

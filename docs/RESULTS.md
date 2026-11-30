@@ -32,3 +32,23 @@ Most of the remaining uncertainty is early in the game, which is where a learned
 representation of team/player strength could help.
 
 **Takeaway:** the bar for JEPA is LightGBM ≈ 0.447 on test (≈ 0.454 on val).
+
+## R2 — Anti-collapse strength sweep (phase A1), attempt 1: FAILED (OOM)
+
+Launched 9 runs (seed 0) with 3 in parallel on a T4. The first three (none, EMA m=0.99,
+EMA m=0.996) died with CUDA OOM at their first eval. Causes: (1) the notebook kernel
+from the timing run still held 6.7 GB of GPU memory; (2) each run's eval kept all
+train-game embeddings on the GPU (~1.5 GB). Fix: embeddings go to CPU memory and only
+the sampled probe tokens move to the GPU; the kernel is restarted before sweeps. All
+9 relaunched from scratch. No results from attempt 1 are used.
+
+## R2b — Phase A1 attempt 2: LOST (Colab reclaimed the GPU VM)
+
+About 20 minutes into the relaunched sweep, the T4 session disappeared ("session lost
+404/401"), along with its local disk (data copy, partial results). Only ~0.6 compute
+units were spent. Probable cause: the sweep ran as detached processes, so the notebook
+kernel looked idle and Colab reclaimed the GPU. Fixes:
+1. `scripts/sweep.py BLOCK=1` keeps a kernel execution alive, printing progress every
+   60 s, until the queue finishes.
+2. `scripts/colab_gpu_sweep.ps1` recreates the session and data idempotently.
+3. Results JSONs are copied into the repo and checkpoints into Drive after each run.

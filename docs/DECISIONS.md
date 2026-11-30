@@ -137,3 +137,9 @@ seeds at the chosen strength.**
 Timing (T4, fp32): 20 s/epoch for one run alone. After a single epoch, SIGReg λ=1
 already reached WP-probe val log loss 0.464 (raw-feature LR: 0.4565, LightGBM 0.454).
 Linear probes: score diff R² 0.987, clock 0.97. Next-play yards R² 0.044.
+
+**D24. Sweeps run in blocking mode, and results are copied off the VM as they
+finish** (after losing attempt 2 to Colab reclaiming an idle-looking GPU VM). Colab VM
+disks are ephemeral and Drive can't be mounted unattended on new sessions, so the repo
+(JSON results) and Drive (checkpoints, via the Drive-mounted CPU session) are the
+durable stores.
