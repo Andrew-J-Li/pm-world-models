@@ -135,3 +135,6 @@ td small { font-size: 12px; }
 .tkcard dt { color: var(--muted); }
 .tkcard dd { margin: 0; overflow-wrap: anywhere; }
 .tkcard p { font-size: 13px; margin: 6px 0; }
+details.llnote { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; margin: 14px 0; background: var(--surface); font-size: 14px; }
+details.llnote summary { cursor: pointer; }
+details.llnote ul { margin: 6px 0 6px 18px; padding: 0; }

@@ -8,6 +8,7 @@ data detail kept. Every number is read from results/ or docs/data_profile/.
 
 import glob
 import json
+import math
 import os
 import statistics as st
 
@@ -92,16 +93,27 @@ f4 = lambda x: f"{x:.4f}"
 ci = lambda c: f"[{c[0]:+.3f}, {c[1]:+.3f}]"
 
 
+LLNOTE = ("<details class=\"llnote\"><summary><b>How to read log loss</b> (and what it means in plain probabilities)</summary>"
+          "<p>Log loss is the average of −ln(probability the model gave to what actually happened). Lower is better. "
+          "It converts exactly into one intuitive number: <b>e<sup>−log loss</sup> is the typical probability the model put on the real outcome</b> "
+          "(the geometric mean over plays), shown next to every log-loss bar on this site.</p>"
+          "<ul><li>0.693 → 50%: a coin flip on a yes/no question.</li><li>0.68 → 51%: guessing the base rate when outcomes are close to 50/50.</li>"
+          "<li>0.56 → 57%; 0.48 → 62%; 0.44 → 64%; 0.30 → 74%.</li>"
+          "<li>Around these levels, <b>0.01 of log loss ≈ 0.6 percentage points</b> of that typical probability. So the 0.037 the Vegas line is worth is about 2.3 points (61.7% → 64.0%).</li></ul>"
+          "<p><b>Accuracy is not a function of log loss.</b> Two models with the same log loss can call different shares of outcomes right, and log loss also rewards being confident when right and punishes being confident when wrong. Where we measured accuracy (the share of predictions on the correct side of 50%), we show it next to the log loss. For win probability, accuracy is a poor yardstick: a 55% favourite that loses is not a mistake.</p></details>")
+
+
 def hrows(rows, ref, cap):
-    """rows: (label, sub, value, cls). Bars show value - ref, capped at cap."""
-    out = [f'<div class="axis"><span></span><span><span>+0.000</span><span>+{cap/2:.3f}</span><span>+{cap:.3f}</span></span><span>log loss</span></div>']
+    """rows: (label, sub, value, cls). Bars show value - ref, capped at cap. The value column also shows
+    exp(-log loss): the typical (geometric-mean) probability the model gave to what actually happened."""
+    out = [f'<div class="axis"><span></span><span><span>+0.000</span><span>+{cap/2:.3f}</span><span>+{cap:.3f}</span></span><span>log loss · typical p</span></div>']
     for lab, sub, v, cls in rows:
         d = v - ref
         w = max(0.0, min(d / cap, 1.0)) * 100
         clip = " clip" if d > cap else ""
         out.append(f'<div class="hr"><div class="lab">{lab}<small>{sub}</small></div><div class="track">'
                    f'<div class="bar {cls}{clip}" style="width:{max(w, 0.6):.1f}%"></div></div>'
-                   f'<div class="val">{v:.4f} <span class="muted">{d:+.4f}</span></div></div>')
+                   f'<div class="val">{v:.4f} <span class="muted">{d:+.4f} · {math.exp(-v):.1%}</span></div></div>')
     return '<div class="hrows">' + "".join(out) + "</div>"
 
 
@@ -336,7 +348,7 @@ def main():
     else:
         clock_html = pending("Clock-state ablation running.")
     body = head("Fundamentals", "What's predictable before any model is trained",
-                "Three facts that set the rules for everything else.")
+                "Three facts that set the rules for everything else.") + LLNOTE
     body += f"""<h2>1 · The current game state is nearly sufficient</h2>
 <p>Three very different models on the same 19 pre-snap features land within 0.002 of each other on test: logistic regression {m_b['logreg']['log_loss']:.4f}, LightGBM {m_b['lightgbm']['log_loss']:.4f}, MLP {mlp_feat['log_loss']:.4f}. That is inside the comparison's minimum detectable effect (≈0.008). How the state is read barely matters; what is in it does. Most of the remaining loss is early-game uncertainty about plays not yet run:</p>
 {table(["quarter", "LightGBM test log loss"], qrows)}{src("<code>results/baselines.json</code> (<code>scripts/run_baselines.py</code>, RESULTS R1)")}
@@ -617,7 +629,7 @@ def main():
     else:
         nomarket_probe_html = ""
     body = head("Probing the latent", "What the latent knows about who wins",
-                "Frozen representations against three bars: handcrafted features, an untrained encoder, and a supervised transformer trained on the label.")
+                "Frozen representations against three bars: handcrafted features, an untrained encoder, and a supervised transformer trained on the label.") + LLNOTE
     body += f"""<p>Each representation is frozen. A readout (logistic, or an MLP tuned on an 8-config grid) predicts the home win at every play. Its penalty and configuration are chosen on 2023, and it is scored once on 2024–25 (90,913 plays, 569 games). The bars that matter are the <b>untrained</b> encoder of the same architecture, and a <b>supervised</b> transformer trained end-to-end on the win label.</p>
 {table(["representation", "seeds", "test · linear probe", "test · tuned MLP (seed 0)"], prow, hl=(0,))}{src("<code>results/eval/wp_test_*.json</code> (<code>scripts/eval_wp.py</code>, R7); <code>results/eval/mlp_probe_grid_5ckpts.json</code> (<code>scripts/mlp_probe.py</code>, R10)")}
 <h2>Supervised transformer over plays (the fair deep baseline)</h2>
@@ -702,7 +714,7 @@ def main():
                          + "<p><b>Reading it.</b> Knowing who is playing helps; resetting it each season hurts more than it helps. Within-game history does not: seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
                          + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, R27)")) if _lr else ""
     body = head("Win probability · test 2024–25, evaluated once", "With market inputs, every model trails the Vegas-anchored reference",
-                "Same 90,913 plays and 569 games for every row. The label is always the real result.")
+                "Same 90,913 plays and 569 games for every row. The label is always the real result.") + LLNOTE
     body += f"""<figure>{legend}{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
 {market_html}
 {nomarket_val_html}
@@ -749,21 +761,27 @@ def main():
         for k in enc:
             r = it[k]["pass_probe_logloss"]
             prow.append([names.get(k, k), f4(r["latent"]), f4(r["raw_state"]), f4(r["base_rate"])])
-        body += "<h2>Does it anticipate the play call?</h2><p>A probe predicts whether the next play is a pass. The call itself is never in the token; it has to come from the situation and the game so far.</p>"
-        body += table(["encoder", "latent probe", "raw-state probe", "base rate"], prow)
-        body += """<p><b>How to read it.</b> Each number is log loss for predicting "pass" vs "run" on 2023 run/pass snaps, before the snap (lower is better).</p>
-<ul><li><b>Base rate (0.680):</b> always guess the league-wide pass share. This is knowing nothing.</li>
-<li><b>Raw-state probe (0.635):</b> a logistic regression on the 16 pre-snap numbers (down, distance, field position, score, clock, timeouts). The situation alone explains a good part of the call: 3rd-and-8 is a pass, 1st-and-goal late with a lead is a run.</li>
-<li><b>Latent probe (0.616):</b> the same logistic regression on the encoder's output. It is better than the raw state because the encoder also sees what happened earlier, above all the previous play's type and result, which the 16 numbers don't contain.</li></ul>
-<p><b>For scale, what good predictors reach on the same 2023 plays</b> (R28; trees trained on 2016–22):</p>"""
-        _pb = jl(f"{R}/analysis/pass_benchmark_2023.json")
+        _pb = jl(f"{R}/analysis/pass_benchmark_2023.json") or {}
+        pc_rows = []
         if _pb:
-            body += table(["predictor", "log loss", "accuracy"], [["base rate", f4(_pb["base_rate"]["log_loss"]), f'{_pb["base_rate"]["acc"]:.1%}'],
-                          ["gradient-boosted trees, situation only", f4(_pb["gbm_situation"]["log_loss"]), f'{_pb["gbm_situation"]["acc"]:.1%}'],
-                          ["nflfastR <code>xpass</code> (benchmark only; never a model input)", f4(_pb["nflfastR_xpass_benchmark_only"]["log_loss"]), f'{_pb["nflfastR_xpass_benchmark_only"]["acc"]:.1%}'],
-                          ["trees, situation + pre-snap shotgun / no-huddle", f4(_pb["gbm_situation_plus_shotgun_nohuddle"]["log_loss"]), f'{_pb["gbm_situation_plus_shotgun_nohuddle"]["acc"]:.1%}']])
-        body += """<p><b>So the call is predictable to about 70%, and our probe understates it.</b> The probes above are linear on purpose (they test what is <i>linearly</i> readable), while pass vs run depends on the situation very nonlinearly. A nonlinear model on the same situation matches nflfastR's dedicated model, and seeing the formation before the snap adds about 3 points. Teams deliberately mix their calls, so even good models stop around 70–72%. A nonlinear probe on the latents, and formation as an input, are next.</p>
-<p><b>The untrained control (0.616) is as good as the trained EMA JEPA (0.616).</b> The extra information is in the <i>inputs</i> (the previous play rides along in every token), not something the JEPA learned. SIGReg (0.631) loses some of it. So the latent "anticipates" the call only as well as the situation plus recent history allow; pretraining adds nothing here, the same pattern as for win probability.</p>"""
+            pc_rows += [("trees · situation + shotgun / no-huddle", f'benchmark · pre-snap formation · accuracy {_pb["gbm_situation_plus_shotgun_nohuddle"]["acc"]:.1%}', _pb["gbm_situation_plus_shotgun_nohuddle"]["log_loss"], "ref"),
+                        ("nflfastR xpass", f'external benchmark, never a model input · accuracy {_pb["nflfastR_xpass_benchmark_only"]["acc"]:.1%}', _pb["nflfastR_xpass_benchmark_only"]["log_loss"], "ref"),
+                        ("trees · situation only", f'benchmark · accuracy {_pb["gbm_situation"]["acc"]:.1%}', _pb["gbm_situation"]["log_loss"], "ref")]
+        for k in enc:
+            r = it[k]["pass_probe_logloss"]
+            pc_rows.append((names.get(k, k), "linear probe on the latent", r["latent"], "jepa"))
+        r0 = it[enc[0]]["pass_probe_logloss"]
+        pc_rows += [("raw pre-snap state", "linear probe on the 16 state numbers", r0["raw_state"], "v"),
+                    ("base rate", f'always the league pass share · accuracy {_pb.get("base_rate", {}).get("acc", 0.582):.1%}', r0["base_rate"], "bad")]
+        pc_rows.sort(key=lambda x: x[2])
+        ref_pc = pc_rows[0][2]
+        body += ("<h2>Does it anticipate the play call?</h2><p>Predicting whether the next play is a pass, before the snap, on 2023 run/pass snaps. The call itself is never in the token: it has to come from the situation and the game so far. Benchmarks are gradient-boosted trees trained on 2016–22 and nflfastR's own pass model (R28).</p>"
+                 + '<div class="legend"><span><i class="sw" style="background:var(--ink)"></i>benchmark (nonlinear, situation ± formation)</span><span><i class="sw" style="background:var(--c3)"></i>our latents, linear probe</span><span><i class="sw v"></i>raw state, linear probe</span><span><i class="sw" style="background:var(--neg)"></i>base rate</span></div>'
+                 + "<figure>" + hrows(pc_rows, ref_pc, 0.15) + "<figcaption>Log loss on pass vs run (lower is better), its gap above the best benchmark, and the typical probability each model gave to the call that was actually made. Accuracy is shown where it was measured.</figcaption></figure>" + LLNOTE)
+        body += """<p><b>How to read it.</b> Always guessing the league-wide pass share gives the bottom bar. A linear probe on the 16 pre-snap numbers recovers part of the call (3rd-and-8 is a pass; 1st-and-goal with a late lead is a run). A linear probe on our latents does a bit better because the encoder also carries the previous play. A <b>nonlinear</b> model on the same situation matches nflfastR's dedicated model at about 70% accuracy, and seeing the formation before the snap adds about 3 points.</p>
+<p><b>So the call is predictable to about 70%, and our linear probe understates it.</b> Our probes are linear on purpose (they test what is <i>linearly</i> readable), while pass vs run depends on the situation very nonlinearly. Teams also mix their calls deliberately, so even good models stop around 70–72%. Next: a nonlinear probe on the latents, and pre-snap formation as an input.</p>
+<p><b>The untrained control is as good as the trained EMA JEPA.</b> The previous play rides along in every token, so the extra information is in the inputs, not learned. SIGReg loses some of it. Same pattern as for win probability.</p>"""
+
         k0 = enc[0]
         pg = it[k0]["pass_grid"]
         body += table(["down", "to go", "actual pass rate", f"{names.get(k0, k0)}", "raw state"],
