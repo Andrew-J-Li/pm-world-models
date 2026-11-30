@@ -56,7 +56,8 @@ def load_model():
     cfg = json.load(open(f"{ROOT}/results/jepa/{CKPT}.json"))["args"]
     assert cfg["action"], "counterfactuals need an --action checkpoint"
     m = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"], d=cfg["d"],
-                 layers=cfg["layers"], action=True, use_players=not cfg["no_players"]).to(dev)
+                 layers=cfg["layers"], action=True, use_players=not cfg["no_players"],
+                 use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0)).to(dev)
     m.load_state_dict(torch.load(f"{ROOT}/results/jepa/{CKPT}.pt", map_location=dev))
     return m.eval(), vocab
 
@@ -105,8 +106,22 @@ def fit_probe(model):
 
 @torch.no_grad()
 def predict(model, z, k_idx, act_cat, act_players):
+    """Expected next latent (mixture mean for the stochastic predictor)."""
     k = torch.full(z.shape[:-1], k_idx, device=dev, dtype=torch.long)
+    if model.mdn:
+        return model.pred.mean(z, k, act_cat, act_players)
     return model.pred(z, k, act_cat, act_players)
+
+
+@torch.no_grad()
+def wp_dist(model, wp, z, k_idx, c, p, n=64):
+    """S2: WP of each sampled next latent (E[WP], not WP(E[z])). Deterministic models
+    return a single value."""
+    k = torch.full(z.shape[:-1], k_idx, device=dev, dtype=torch.long)
+    if model.mdn:
+        s = model.pred.sample(z, k, c, p, n=n)       # n x ... x D
+        return wp(s.reshape(-1, s.shape[-1])).reshape(s.shape[:-1])
+    return wp(model.pred(z, k, c, p).reshape(-1, z.shape[-1])).reshape(1, *z.shape[:-1])
 
 
 def validate(model, wp):
@@ -160,7 +175,7 @@ def lynch(model, wp, vocab):
     ti = int(np.where(pids[gi] == play["play_id"][0])[0][0])
     z = embed(model, {k: v[gi:gi + 1] for k, v in d.items()}).to(dev)[:, ti]
     p0 = float(wp(z)[0])  # home = SEA (game_id ..._NE_SEA: away NE, home SEA)
-    actual = act("pass", loc="middle", length="short", shotgun=1,
+    actual = act("pass", loc="right", length="short", shotgun=1,  # play was "short right"
                  target=pidx(play["receiver_player_id"][0]), passer=pidx(play["passer_player_id"][0]))
     cfs = {
         "actual: Wilson short pass middle (shotgun)": actual,
@@ -175,7 +190,9 @@ def lynch(model, wp, vocab):
     for name, (c, p) in cfs.items():
         r = {}
         for kname, kidx in (("k1", K1), ("k2", K2)):
-            r[f"wp_{kname}"] = float(wp(predict(model, z[None], kidx, c[None], p[None])[0, 0]))
+            ws = wp_dist(model, wp, z[None], kidx, c[None], p[None]).flatten().cpu().numpy()
+            r[f"wp_{kname}"] = float(ws.mean())
+            r[f"wp_{kname}_p05_p95"] = [float(np.percentile(ws, 5)), float(np.percentile(ws, 95))]
         out["counterfactuals"][name] = r
     base = out["counterfactuals"]["actual: Wilson short pass middle (shotgun)"]
     for r in out["counterfactuals"].values():
@@ -184,11 +201,50 @@ def lynch(model, wp, vocab):
     return out
 
 
+def goal_line(model, wp, vocab, seasons=(2024, 2025), n=64):
+    """S2 aggregate: across all goal-to-go plays with <= 2 yards to go (downs 1-3, run or
+    pass) in the test seasons, the model's E[WP] after a generic run vs a generic pass,
+    from the possession team's perspective. Game-bootstrap CI over plays."""
+    rows = []
+    d, gids, pids = load_seq(list(seasons))
+    pbp = F.load_pbp(list(seasons), columns=["game_id", "play_id", "goal_to_go", "ydstogo", "down",
+                                             "play_type", "posteam", "home_team"])
+    pbp = pbp.filter((pl.col("goal_to_go") == 1) & (pl.col("ydstogo") <= 2) & pl.col("down").is_in([1, 2, 3])
+                     & pl.col("play_type").is_in(["run", "pass"]))
+    key = {(g, int(p)): (pt == ht) for g, p, pt, ht in pbp.select(["game_id", "play_id", "posteam", "home_team"]).iter_rows()}
+    run_c, run_p = act("run", gap="guard", loc="middle", shotgun=0, carrier=1)
+    pas_c, pas_p = act("pass", loc="middle", length="short", shotgun=1, target=1, passer=1)
+    for gi in range(len(gids)):
+        hits = [(ti, key[(gids[gi], int(pids[gi][ti]))]) for ti in range(d["mask"].shape[1])
+                if d["mask"][gi, ti] and (gids[gi], int(pids[gi][ti])) in key]
+        if not hits:
+            continue
+        z = embed(model, {k: v[gi:gi + 1] for k, v in d.items()}).to(dev)[0]
+        for ti, home_off in hits:
+            zz = z[ti:ti + 1][None]
+            wr = wp_dist(model, wp, zz, K1, run_c[None], run_p[None], n).mean().item()
+            wpass = wp_dist(model, wp, zz, K1, pas_c[None], pas_p[None], n).mean().item()
+            dlt = (wr - wpass) * (1 if home_off else -1)   # offense perspective
+            rows.append((gids[gi], dlt))
+    g = np.array([r[0] for r in rows]); x = np.array([r[1] for r in rows])
+    ug = np.unique(g); rng = np.random.default_rng(0)
+    bs = []
+    for _ in range(1000):
+        pick = rng.choice(ug, len(ug))
+        bs.append(np.concatenate([x[g == u] for u in pick]).mean())
+    return {"n_plays": int(len(x)), "n_games": int(len(ug)), "mean_dWP_run_minus_pass": float(x.mean()),
+            "ci95": [float(np.percentile(bs, 2.5)), float(np.percentile(bs, 97.5))],
+            "share_run_better": float((x > 0).mean())}
+
+
 def main():
     model, vocab = load_model()
     wp, pinfo = fit_probe(model)
     report = {"ckpt": CKPT, "probe": pinfo, "validation": validate(model, wp)}
     print("VALIDATION", json.dumps(report["validation"]), flush=True)
+    if MODE in ("goal_line", "all"):
+        report["goal_line"] = goal_line(model, wp, vocab)
+        print("GOAL_LINE", json.dumps(report["goal_line"]), flush=True)
     if MODE in ("lynch", "all"):
         report["lynch"] = lynch(model, wp, vocab)
         print("LYNCH", json.dumps(report["lynch"], indent=1), flush=True)

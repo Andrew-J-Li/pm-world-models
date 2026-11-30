@@ -26,9 +26,9 @@ class PlayEncoder(nn.Module):
     """Causal transformer: token t = state_t + outcome/players of play t-1 + teams."""
 
     def __init__(self, n_players, n_teams, d=256, layers=4, heads=4, max_len=224,
-                 use_players=True, dropout=0.1):
+                 use_players=True, dropout=0.1, use_teams=True):
         super().__init__()
-        self.use_players = use_players
+        self.use_players, self.use_teams = use_players, use_teams
         self.state = nn.Linear(len(STATE_COLS), d)
         self.prev_num = nn.Linear(7, d)
         self.e_type = nn.Embedding(len(PLAY_TYPE_VOCAB), d)
@@ -53,8 +53,9 @@ class PlayEncoder(nn.Module):
     def forward(self, b):
         x = (self.state(b["state"]) + self.prev_num(b["prev_num"])
              + self.e_type(b["prev_cat"][..., 0]) + self.e_gap(b["prev_cat"][..., 1])
-             + self.e_loc(b["prev_cat"][..., 2]) + self.e_len(b["prev_cat"][..., 3])
-             + self.e_team(b["teams"][:, 0])[:, None] - self.e_team(b["teams"][:, 1])[:, None])
+             + self.e_loc(b["prev_cat"][..., 2]) + self.e_len(b["prev_cat"][..., 3]))
+        if self.use_teams:  # S1 ablation: identity shortcut on/off
+            x = x + self.e_team(b["teams"][:, 0])[:, None] - self.e_team(b["teams"][:, 1])[:, None]
         if self.use_players:
             x = x + self.e_player(b["prev_players"]).sum(-2)
         T = x.shape[1]
@@ -88,6 +89,47 @@ class Predictor(nn.Module):
         if self.action:
             h = h + self.act_embed(act_cat, act_players)
         return z + self.net(h)  # residual: predict the change in latent state
+
+
+class MDNPredictor(Predictor):
+    """S2: mixture of K diagonal Gaussians over z_{t+k} (stochastic world model)."""
+
+    def __init__(self, n_players, d=256, hidden=1024, action=False, K=8):
+        super().__init__(n_players, d, hidden, action)
+        self.K, self.d = K, d
+        self.net = nn.Sequential(nn.Linear(d, hidden), nn.GELU(), nn.Linear(hidden, hidden), nn.GELU())
+        self.head = nn.Linear(hidden, K * (2 * d + 1))
+
+    def forward(self, z, k_idx, act_cat=None, act_players=None):
+        h = z + self.e_k(k_idx)
+        if self.action:
+            h = h + self.act_embed(act_cat, act_players)
+        o = self.head(self.net(h))
+        K, d = self.K, self.d
+        mu = z[..., None, :] + o[..., :K * d].unflatten(-1, (K, d))
+        logvar = o[..., K * d:2 * K * d].unflatten(-1, (K, d)).clamp(-10, 2)
+        logit = o[..., 2 * K * d:]
+        return mu, logvar, logit
+
+    @torch.no_grad()
+    def sample(self, z, k_idx, act_cat=None, act_players=None, n=64):
+        mu, logvar, logit = self.forward(z, k_idx, act_cat, act_players)
+        comp = torch.distributions.Categorical(logits=logit).sample((n,))       # n x ...
+        idx = comp[..., None, None].expand(*comp.shape, 1, mu.shape[-1])
+        m = torch.gather(mu.expand(n, *mu.shape), -2, idx).squeeze(-2)
+        s = torch.gather((0.5 * logvar).exp().expand(n, *mu.shape), -2, idx).squeeze(-2)
+        return m + s * torch.randn_like(m)
+
+    def mean(self, z, k_idx, act_cat=None, act_players=None):
+        mu, _, logit = self.forward(z, k_idx, act_cat, act_players)
+        return (logit.softmax(-1)[..., None] * mu).sum(-2)
+
+
+def mdn_nll(mu, logvar, logit, target):
+    """Per-token NLL of target under the mixture, divided by D."""
+    t = target[..., None, :]
+    lp = -0.5 * (((t - mu) ** 2) * torch.exp(-logvar) + logvar + math.log(2 * math.pi)).sum(-1)
+    return -(torch.logsumexp(logit.log_softmax(-1) + lp, -1)) / mu.shape[-1]
 
 
 # ---------------- regularizers ----------------
@@ -137,11 +179,16 @@ def rep_metrics(z):
 
 class JEPA(nn.Module):
     def __init__(self, n_players, n_teams, reg="sigreg", d=256, layers=4, heads=4,
-                 action=False, use_players=True, ema=0.996, lam=1.0):
+                 action=False, use_players=True, ema=0.996, lam=1.0, horizons=None,
+                 use_teams=True, mdn=0):
         super().__init__()
         self.reg, self.ema_m, self.lam = reg, ema, lam
-        self.enc = PlayEncoder(n_players, n_teams, d, layers, heads, use_players=use_players)
-        self.pred = Predictor(n_players, d, action=action)
+        # subset of HORIZONS used as training targets (ablation: [1] = next play only)
+        self.k_choices = torch.tensor([HORIZONS.index(k) for k in (horizons or HORIZONS)])
+        self.enc = PlayEncoder(n_players, n_teams, d, layers, heads, use_players=use_players,
+                               use_teams=use_teams)
+        self.mdn = mdn
+        self.pred = MDNPredictor(n_players, d, action=action, K=mdn) if mdn else Predictor(n_players, d, action=action)
         if reg == "ema":
             self.tgt = copy.deepcopy(self.enc)
             for q in self.tgt.parameters():
@@ -157,7 +204,8 @@ class JEPA(nn.Module):
         z = self.enc(b)                                    # B x T x D
         zt = self.tgt(b) if self.reg == "ema" else z       # targets
         B, T, D = z.shape
-        k_idx = torch.randint(0, len(HORIZONS), (B, T), device=z.device)
+        kc = self.k_choices.to(z.device)
+        k_idx = kc[torch.randint(0, len(kc), (B, T), device=z.device)]
         k = torch.tensor(HORIZONS, device=z.device)[k_idx]
         pos = torch.arange(T, device=z.device)[None].expand(B, T)
         tgt_pos = pos + k
@@ -167,10 +215,19 @@ class JEPA(nn.Module):
         target = torch.gather(zt, 1, tgt_pos[..., None].expand(B, T, D))
         if self.reg == "ema":
             target = target.detach()
-        zhat = self.pred(z, k_idx, b.get("act_cat"), b.get("act_players"))
-        pred_loss = ((zhat - target) ** 2).mean(-1)[valid].mean()
+        if self.mdn:
+            mu, logvar, logit = self.pred(z, k_idx, b.get("act_cat"), b.get("act_players"))
+            nll = mdn_nll(mu.float(), logvar.float(), logit.float(), target.float())[valid].mean()
+            zhat = (logit.softmax(-1)[..., None] * mu).sum(-2)
+            mse = ((zhat - target) ** 2).mean(-1)[valid].mean()
+            pred_loss = nll
+        else:
+            zhat = self.pred(z, k_idx, b.get("act_cat"), b.get("act_players"))
+            pred_loss = ((zhat - target) ** 2).mean(-1)[valid].mean()
         zv = z[b["mask"]]
         logs = {"pred": pred_loss.item()}
+        if self.mdn:
+            logs["mse_mean"] = mse.item()
         loss = pred_loss
         if self.reg == "vicreg":
             var, cov = vicreg_terms(zv)

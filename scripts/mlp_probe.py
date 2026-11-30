@@ -22,7 +22,7 @@ from nflwm import model as Mdl  # noqa: E402
 
 ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
 SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
-CKPTS = [c for c in os.environ["CKPTS"].split(",") if c]
+CKPTS = [c for c in os.environ.get("CKPTS", "").split(",") if c]
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 KEYS = ["state", "prev_cat", "prev_num", "prev_players", "act_cat", "act_players", "mask",
         "label", "teams"]
@@ -114,7 +114,8 @@ def main():
         torch.manual_seed(0)
         model = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"],
                          d=cfg["d"], layers=cfg["layers"], action=cfg["action"],
-                         use_players=not cfg["no_players"]).to(dev)
+                         use_players=not cfg["no_players"],
+                         use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0)).to(dev)
         model.load_state_dict(torch.load(f"{ROOT}/results/jepa/{tag}.pt", map_location=dev))
         model.eval()
         J = {}
