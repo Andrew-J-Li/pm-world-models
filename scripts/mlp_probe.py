@@ -44,15 +44,15 @@ def embed(model, d, bs=256):
                       for i in range(0, len(d["mask"]), bs)])
 
 
-def train_mlp(Xtr, ytr, Xva, yva, seed=0, epochs=20, bs=4096):
+def train_mlp(Xtr, ytr, Xva, yva, seed=0, epochs=20, bs=4096, hidden=256, drop=0.1, wd=1e-4):
     torch.manual_seed(seed)
     mu, sd = Xtr.mean(0), Xtr.std(0) + 1e-6
     f = lambda X: torch.from_numpy(((X - mu) / sd).astype(np.float32)).to(dev)
     a, b = f(Xtr), f(Xva)
     yt = torch.from_numpy(ytr.astype(np.float32)).to(dev)
-    net = nn.Sequential(nn.Linear(a.shape[1], 256), nn.GELU(), nn.Dropout(0.1),
-                        nn.Linear(256, 256), nn.GELU(), nn.Dropout(0.1), nn.Linear(256, 1)).to(dev)
-    opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=1e-4)
+    net = nn.Sequential(nn.Linear(a.shape[1], hidden), nn.GELU(), nn.Dropout(drop),
+                        nn.Linear(hidden, hidden), nn.GELU(), nn.Dropout(drop), nn.Linear(hidden, 1)).to(dev)
+    opt = torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=wd)
     best, best_state, bad = 1e9, None, 0
     for ep in range(epochs):
         net.train()
@@ -81,6 +81,22 @@ def train_mlp(Xtr, ytr, Xva, yva, seed=0, epochs=20, bs=4096):
         with torch.no_grad():
             return torch.sigmoid(net(f(X)).squeeze(-1)).cpu().numpy()
     return predict, best, ep + 1
+
+
+GRID = [dict(hidden=h, drop=d, wd=w) for h in (64, 256) for d in (0.1, 0.5) for w in (1e-4, 1e-2)]
+
+
+def tuned(Xtr, ytr, Xva, yva):
+    """D37: same 8-config grid for every input; pick by val log loss."""
+    if os.environ.get("GRID") != "1":
+        return train_mlp(Xtr, ytr, Xva, yva) + ({},)
+    best = None
+    for cfg in GRID:
+        pred, v, ep = train_mlp(Xtr, ytr, Xva, yva, **cfg)
+        print("   grid", cfg, "val", round(v, 4), "ep", ep, flush=True)
+        if best is None or v < best[1]:
+            best = (pred, v, ep, cfg)
+    return best
 
 
 def main():
@@ -116,19 +132,20 @@ def main():
         Xf = {k: J[k][0].select(F.FEATURES).to_numpy().astype(np.float64) for k in SPL}
         res = {}
         if feat_cache is None:  # features don't depend on the checkpoint; identical rows
-            pf, vf, ef = train_mlp(Xf["train"][sub], y["train"][sub], Xf["val"], y["val"])
-            feat_cache = (pf(Xf["test"]), vf, ef, pf(Xf["val"]))
-        pz, vz, ez = train_mlp(Xz["train"][sub], y["train"][sub], Xz["val"], y["val"])
+            pf, vf, ef, cf = tuned(Xf["train"][sub], y["train"][sub], Xf["val"], y["val"])
+            feat_cache = (pf(Xf["test"]), vf, ef, cf)
+        pz, vz, ez, cz = tuned(Xz["train"][sub], y["train"][sub], Xz["val"], y["val"])
         preds = {"mlp_features": feat_cache[0], "mlp_z": pz(Xz["test"])}
         res["val"] = {"mlp_features": feat_cache[1], "mlp_z": vz}
         res["epochs"] = {"mlp_features": feat_cache[2], "mlp_z": ez}
+        res["selected_cfg"] = {"mlp_features": feat_cache[3], "mlp_z": cz}
         res["test"] = M.evaluate(y["test"], preds, J["test"][0]["game_id"].to_numpy(), n_boot=500)
         report["ckpts"][tag] = res
         print(tag, "val", {k: round(v, 4) for k, v in res["val"].items()},
               "test", {k: round(v["log_loss"], 4) for k, v in res["test"]["models"].items()},
               res["test"]["log_loss_diff_ci95"], flush=True)
     os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
-    out = f"{ROOT}/results/eval/mlp_probe_{len(CKPTS)}ckpts_{CKPTS[0]}.json"
+    out = f"{ROOT}/results/eval/mlp_probe{'_grid' if os.environ.get('GRID') == '1' else ''}_{len(CKPTS)}ckpts_{CKPTS[0]}.json"
     json.dump(report, open(out, "w"), indent=1)
     print("MLP_DONE", out)
 

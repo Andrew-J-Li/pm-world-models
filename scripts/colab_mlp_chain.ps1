@@ -1,11 +1,12 @@
 # Post-hoc check C1 (D35): new GPU session, rebuild data, stage checkpoints from Azure
 # (via local scratch, deleted after upload), run scripts/mlp_probe.py in blocking mode.
-param([string]$Session = "gpu", [string]$Scratch)
+param([string]$Session = "gpu", [string]$Scratch, [string]$Tags = "", [string]$Grid = "0")
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $tags = @("rand_init_s0", "none_s0_lam1.0", "ema_s0_lam1.0_m0.996", "ema_s1_lam1.0_m0.996", "ema_s2_lam1.0_m0.996",
           "sigreg_s0_lam1.0", "sigreg_s1_lam1.0", "sigreg_s2_lam1.0", "vicreg_s0_lam0.1", "vicreg_s1_lam0.1", "vicreg_s2_lam0.1")
+if ($Tags) { $tags = $Tags -split "," }
 if (-not ((colab sessions 2>&1 | Out-String) -match "\[$Session\]")) {
   foreach ($try in 1..3) {
     $o = colab new -s $Session --gpu T4 2>&1 | Out-String
@@ -32,5 +33,5 @@ foreach ($t in $tags) {
   Write-Output "staged $t"
 }
 Write-Output "running MLP probe"
-colab exec -s $Session -f scripts\mlp_probe.py --timeout 0 --env "NFLWM_ROOT=/content/work" --env "SEQ_DIR=/content/work/data/seq" --env "NFLVERSE_DIR=/content/work/data/nflverse" --env ("CKPTS=" + ($tags -join ",")) 2>&1 | Select-String -NotMatch "UserWarning|self.tf|norm_first"
+colab exec -s $Session -f scripts\mlp_probe.py --timeout 0 --env "NFLWM_ROOT=/content/work" --env "SEQ_DIR=/content/work/data/seq" --env "NFLVERSE_DIR=/content/work/data/nflverse" --env ("CKPTS=" + ($tags -join ",")) --env "GRID=$Grid" 2>&1 | Select-String -NotMatch "UserWarning|self.tf|norm_first"
 Write-Output "CHAIN_DONE"

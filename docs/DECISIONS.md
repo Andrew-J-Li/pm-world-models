@@ -224,3 +224,9 @@ compute: Colab ≈ 9–10 of 100 units; Azure ≈ $7–8. C1 is reported as inco
 (2) stochastic predictor + multi-seed agreement before any counterfactual or 4th-down
 claims; (3) Kalshi backtest on weeks 4–5 using the plain-features MLP as the
 strongest WP model.
+
+**D37. Post-hoc check C2: regularized nonlinear readout (pre-registered).** Fixes C1's
+confound. For each input (raw features; z of random init, none s0, EMA s0, SIGReg s0,
+VICReg s0), the MLP config is selected on val from the same 8-point grid: hidden ∈
+{64, 256} × dropout ∈ {0.1, 0.5} × weight decay ∈ {1e-4, 1e-2}. The identical grid is used for every input, so the tuning budget is equal. Early stopping is on val. Test is reported once for the
+val-selected config. Seed 0 only (budget), so this is exploratory.
