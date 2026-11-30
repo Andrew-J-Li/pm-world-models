@@ -47,10 +47,14 @@ def game_stats(seasons, base=None):
     cols = ["game_id", "season", "game_date", "posteam", "defteam", "play_type", "down", "ydstogo",
             "yards_gained", "touchdown", "td_team", "interception", "fumble_lost", "sack",
             "qb_dropback", "passer_player_id", "fixed_drive", "home_team", "away_team",
-            "home_score", "away_score"]
-    out_t, out_q = [], []
+            "home_score", "away_score", "location"]
+    out_t, out_q, out_g = [], [], []
     for s in seasons:
         p = F.load_pbp([s], base or F.DRIVE_DIR, columns=cols)
+        # game results from play-by-play itself: team codes match the play rows (nflverse pbp
+        # uses current codes LA/LAC/LV for all seasons; schedules use STL/SD/OAK historically)
+        out_g.append(p.select("game_id", "season", pl.col("game_date").alias("gameday"), "home_team", "away_team",
+                              "home_score", "away_score", "location").unique("game_id"))
         p = p.filter(pl.col("play_type").is_in(["run", "pass"]) & pl.col("posteam").is_not_null())
         p = p.with_columns(sr=_success(p).cast(pl.Float64),
                            to=(pl.col("interception").fill_null(0) + pl.col("fumble_lost").fill_null(0)).clip(0, 1).cast(pl.Float64),
@@ -70,7 +74,7 @@ def game_stats(seasons, base=None):
             n=pl.len().cast(pl.Float64), y=pl.col("y").sum(), sr=pl.col("sr").sum(),
             sack=pl.col("sack").sum(), ints=pl.col("interception").fill_null(0).sum().cast(pl.Float64))
         out_q.append(q)
-    return pl.concat(out_t), pl.concat(out_q)
+    return pl.concat(out_t), pl.concat(out_q), pl.concat(out_g, how="diagonal_relaxed")
 
 
 def elo_table(sched):
@@ -148,7 +152,7 @@ def ewm_qb(q, prior):
 
 
 def build(seasons=range(1999, 2027), base=None, out_dir=None):
-    t, q = game_stats(list(seasons), base)
+    t, q, games = game_stats(list(seasons), base)
     train = t.filter(pl.col("season") <= 2022)
     prior = {k: float(train[k].sum() / train["n"].sum()) for k in ("ypp", "sr", "to", "sack", "expl", "pas")}
     prior["ppd"] = float(train["pts"].sum() / train["drives"].sum())
@@ -156,8 +160,7 @@ def build(seasons=range(1999, 2027), base=None, out_dir=None):
     qprior = {"ypd": float(qt["y"].sum() / qt["n"].sum()), "sr": float(qt["sr"].sum() / qt["n"].sum()),
               "sack": float(qt["sack"].sum() / qt["n"].sum()), "int": float(qt["ints"].sum() / qt["n"].sum())}
     team = ewm_team(t, prior)
-    sched = pl.read_parquet(os.path.join(base or F.DRIVE_DIR, "schedules.parquet"))
-    elo = elo_table(sched)
+    elo = elo_table(games)  # from pbp game results (consistent team codes), not schedules
     elo_long = pl.concat([elo.select(pl.col("game_id"), pl.col("home_team").alias("team"), pl.col("elo_home").alias("elo")),
                           elo.select(pl.col("game_id"), pl.col("away_team").alias("team"), pl.col("elo_away").alias("elo"))])
     team = team.join(elo_long, on=["game_id", "team"], how="left")

@@ -43,6 +43,8 @@ def main():
     rep = {"priors": priors, "coverage_before_fill": cover, "n_state_features": len(sfeat), "state_features": sfeat,
            "rows": {k: v.height for k, v in st.items()}}
     print("COVER", cover, flush=True)
+    for k in cover:  # D49 fix: abort rather than silently mean-fill a join failure
+        assert cover[k]["home_elo"] >= 0.999, f"Elo coverage {cover[k]['home_elo']:.4f} on {k}: team-code join failure"
     rng = np.random.default_rng(0)
     sub = rng.choice(st["train"].height, min(1_000_000, st["train"].height), replace=False)
     y = {k: st[k]["label"].to_numpy() for k in st}
