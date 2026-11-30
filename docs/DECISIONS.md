@@ -167,3 +167,21 @@ prediction error (MSE / target variance) and downstream probes instead.
 attempt hit Azure run-command's 90-minute limit at 4,200 / 13,524 files (pure-Python
 JSON, plus 20k-element spread samples pickled between processes). Fix: orjson,
 2k-sample caps per file, launched with nohup.
+
+**D29. Phase A2 and B, pre-registered before the A1 SIGReg results are final.**
+- **A2 (seeds):** for each method, the A1 winner (D23 rule) gets seeds 1 and 2, so 3
+  seeds per method. A **random-init control** (`--epochs 0`, identical architecture,
+  untrained) shows what a linear probe gets from architecture alone.
+- **B (context/horizon/action), on the overall A1 winner only:** (i) `--no_players`
+  (player identity removed), (ii) `--horizons 1` (next play only), (iii) `--action`
+  (action-conditioned predictor, needed for the counterfactuals). Seed 0 only, because
+  of budget. Reported as single-seed results, with the A2 seed spread as the noise
+  reference.
+- **Test evaluation** (`scripts/eval_wp.py SPLIT=test`) runs once, after A2, on the
+  per-method A1 winners. It compares the WP probe, LightGBM, and LightGBM + z PCs on
+  identical plays with game-bootstrap CIs.
+
+**D30. Additions to the pre-registered A2/B queue.** (1) A SIGReg λ=1 `--action` run
+next to the EMA one. Counterfactual quality may depend on the regularizer, and SIGReg
+was tied for best. It is labeled exploratory; the EMA action model is primary per D29.
+(2) The waiter `pgrep` matched its own shell (`[p]ython3` fix), so it never exited.

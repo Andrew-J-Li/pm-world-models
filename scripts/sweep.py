@@ -33,7 +33,7 @@ print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}", flush=Tru
 # GPU VMs whose kernel looks idle; detached-only sweeps were lost that way (R2b).
 if os.environ.get("BLOCK") == "1":
     import time
-    while proc.poll() is None or subprocess.run("pgrep -f 'python3 /content/train_jepa.py'", shell=True, capture_output=True).returncode == 0:
+    while proc.poll() is None or subprocess.run("pgrep -f '[p]ython3 /content/train_jepa.py'", shell=True, capture_output=True).returncode == 0:
         time.sleep(60)
         done = subprocess.run(f"grep -l TRAIN_DONE {LOGS}/*.log 2>/dev/null | wc -l", shell=True,
                               capture_output=True, text=True).stdout.strip()

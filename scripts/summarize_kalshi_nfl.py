@@ -63,8 +63,10 @@ def process_blob(name):
     stream, cat, dt, hh = m.groups()
     hour = f"{dt}T{hh}"
     by_series, by_game = defaultdict(new_acc), defaultdict(new_acc)
-    data = gzip.decompress(cc().download_blob(name).readall())
-    for line in io.BytesIO(data):
+    # stream-decompress: busy Sunday hours are multi-GB uncompressed; whole-file
+    # decompression with 8 workers OOM-killed the VM twice (D28 follow-up)
+    raw = io.BytesIO(cc().download_blob(name).readall())
+    for line in gzip.GzipFile(fileobj=raw):
         rec = _loads(line)
         msg = rec.get("msg") or {}
         inner = msg.get("msg") or {}
@@ -123,7 +125,7 @@ def main():
             sizes[m.groups()] += b.size
     print(f"{len(names)} blobs")
     series, games = defaultdict(new_acc), defaultdict(new_acc)
-    with ProcessPoolExecutor(8) as ex:
+    with ProcessPoolExecutor(6) as ex:
         futs = [ex.submit(process_blob, n) for n in names]
         for i, f in enumerate(as_completed(futs)):
             s, g = f.result()

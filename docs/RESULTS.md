@@ -71,3 +71,36 @@ Trajectories (epochs 1 → 30):
 - Linear-probe WP for all of these is still worse than the raw-feature baselines on val
   (LR 0.4565, LightGBM 0.4541). Whether z *adds* information beyond the features is
   tested by the hybrid evaluation (`scripts/eval_wp.py`).
+
+## R3 — Phase A1 complete: anti-collapse strength selection (seed 0, val)
+
+![A1 curves](figures/ablation_A1.png)
+
+| Method | Config | WP probe val LL | RankMe /256 | per-dim std | top-1 SV share | R² next-play yds |
+|---|---|---|---|---|---|---|
+| none | — | 0.4696 | 107 | 0.010 | 0.395 | 0.054 |
+| EMA | m=0.99 | 0.4645 | 73 | 0.045 | 0.236 | 0.051 |
+| EMA | **m=0.996** ✔ | 0.4629 | 77 | 0.066 | 0.133 | 0.049 |
+| VICReg | **λ=0.1** ✔ | 0.4658 | 160 | 1.003 | 0.061 | 0.033 |
+| VICReg | λ=1 | 0.4689 | 117 | 0.477 | 0.102 | 0.051 |
+| VICReg | λ=10 | 0.4689 | 98 | 0.247 | 0.146 | 0.051 |
+| SIGReg | λ=0.1 | 0.4627 | **15** | 0.74 | 0.29 | 0.033 |
+| SIGReg | **λ=1** ✔ | **0.4621** | 33 | 0.93 | — | — |
+| SIGReg | λ=10 | 0.4682 | 109 | 0.98 | 0.156 | 0.050 |
+
+✔ = selected by the D23 rule. Overall: SIGReg λ=1 (0.4621) and EMA m=0.996 (0.4629) are
+tied within 0.002, so RankMe decides → **EMA m=0.996 is the phase-B base model**.
+
+**Findings (single seed; A2 adds seeds):**
+1. **Two different collapse modes, caught by different metrics.** `none` collapses in
+   *scale* (std → 0.010, while RankMe stays high at 107, because RankMe is
+   scale-invariant). SIGReg λ=0.1 collapses in *dimension* (std healthy at 0.74, but
+   RankMe 15). Neither metric alone detects both.
+2. **Isotropy ≠ usefulness.** VICReg λ=0.1 has the best-conditioned latent (RankMe 160,
+   top singular value only 6%), but worse WP than EMA or SIGReg. Too-strong
+   regularization (λ=10) hurts both VICReg and SIGReg.
+3. **Prediction loss is misleading across methods:** `none` reaches ~0 because
+   collapsed targets are trivially predictable (D27).
+4. All configs sit at 0.462–0.470 val WP-probe LL. The raw-feature baselines are 0.4565
+   (LR) and 0.4541 (LightGBM). A *linear* probe on z doesn't yet beat hand features;
+   the hybrid test addresses whether z adds information.
