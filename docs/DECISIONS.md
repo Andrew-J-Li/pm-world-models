@@ -261,3 +261,12 @@ user's prioritization.
   trained directly on the win label from scratch, with game-level batching, dropout
   0.3, early stopping on val, 3 seeds. This answers "would a transformer over
   play-by-play win if trained for WP directly?"
+
+**D40. Labels and the Vegas dependency (user question).** All WP models train on the
+*realized outcome* (`label = result > 0`), never on another model's WP. nflfastR
+`wp`/`vegas_wp`/`ep`/`epa`/`xpass` are on the enforced forbidden-input list and are used
+only as references. The one external forecast we consume is the pregame closing
+spread/total, which is an input known at kickoff. Added ablation **S3b**: the features
+MLP without `spread_line`, `total_line`, `spread_x_time_frac` (same D37 config, same
+splits), reported for both the WP test and the Kalshi backtest. It quantifies how
+much skill is inherited from the betting market.

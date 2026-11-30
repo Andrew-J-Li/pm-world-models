@@ -48,7 +48,7 @@ colab exec -s $Session -f scripts\mlp_probe.py --timeout 0 @E --env "CKPTS=$s1" 
 colab restart-kernel -s $Session 2>&1 | Out-Null
 foreach ($s in 0, 1, 2) {
   Write-Output "=== S2 CF seed $s"
-  colab exec -s $Session -f scripts\counterfactual.py --timeout 0 @E --env "CKPT=ema_s$($s)_act_mdn8_lam1.0_m0.996" --env "MODE=all" 2>&1 | Select-String "VALIDATION|GOAL_LINE|wp_k1|delta_vs_actual_k1|\""
+  colab exec -s $Session -f scripts\counterfactual.py --timeout 0 @E --env "CKPT=ema_s$($s)_act_mdn8_lam1.0_m0.996" --env "MODE=all" 2>&1 | Select-String 'VALIDATION|GOAL_LINE|LYNCH|wp_k1|delta_vs_actual_k1|actual|Lynch|QB|generic'
   colab restart-kernel -s $Session 2>&1 | Out-Null
 }
 Write-Output "ROUND2_DONE"
