@@ -141,6 +141,7 @@ def predict(model, d, bs=256):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--smoke", action="store_true", help="300 games, 1 epoch, smoke_ tag; never a result")
     ap.add_argument("--max_epochs", type=int, default=30)
     ap.add_argument("--multitask", action="store_true")
     ap.add_argument("--flip", action="store_true")
@@ -149,11 +150,16 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}")
+    if args.smoke:
+        tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     margins = game_margins(list(range(1999, 2026)))
     (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins), load_seq(F.SPLITS["val"], margins)
     te, gte, pte = load_seq(F.SPLITS["test"], margins)
+    if args.smoke:
+        tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
+        gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
     model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask).to(dev)

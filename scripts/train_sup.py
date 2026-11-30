@@ -77,15 +77,21 @@ def train_features_mlp(Xtr, ytr, Xva, yva):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--smoke", action="store_true", help="300 games, 1 epoch, smoke_ tag; never a result")
     ap.add_argument("--max_epochs", type=int, default=30)
     ap.add_argument("--no_players", action="store_true")
     ap.add_argument("--no_teams", action="store_true")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = f"sup_s{args.seed}{'_noplay' if args.no_players else ''}{'_noteam' if args.no_teams else ''}"
+    if args.smoke:
+        tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"]), load_seq(F.SPLITS["val"])
     te, gte, pte = load_seq(F.SPLITS["test"])
+    if args.smoke:
+        tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
+        gte, pte = gte[:60], pte[:60]
     trg = {k: v.to(dev) for k, v in tr.items()}
     model = Sup(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.no_players, args.no_teams).to(dev)
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=0.05)
