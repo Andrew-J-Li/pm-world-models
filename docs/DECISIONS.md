@@ -270,3 +270,17 @@ spread/total, which is an input known at kickoff. Added ablation **S3b**: the fe
 MLP without `spread_line`, `total_line`, `spread_x_time_frac` (same D37 config, same
 splits), reported for both the WP test and the Kalshi backtest. It quantifies how
 much skill is inherited from the betting market.
+
+**D41. Vegas inputs removed for trading (user request).** For the Kalshi analysis, the
+primary WP model is no-Vegas (no spread_line, total_line, spread_x_time_frac). Trading
+against the market using the market's pregame line is partly circular. With-Vegas is
+kept as a reference. Sequence models get a `--no_vegas` flag (zeroes the spread/total
+state inputs) for retrains.
+
+**D42. S4 pre-registered: margin-distribution head vs binary label.** The same features
+MLP, with heads for (a) binary win (BCE, current) and (b) a categorical distribution
+over final home margin (bins −40…+40, clipped), giving P(win) = P(margin > 0). Ties
+are excluded from evaluation as before. Also (c) multi-task a + b. Judged on test WP
+log loss (2024–25), paired game bootstrap; hyperparameters/early stopping on val.
+Motivation: more information per game (~6.4k independent labels). Plain MSE on margin
+is rejected a priori because it targets the mean, not P(margin > 0).
