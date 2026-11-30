@@ -353,3 +353,37 @@ kept for subsequent models (cheap, causal, validated).
 - **Market calibration (7,850 in-game states):** log loss 0.546, ECE 0.062, apparent
   overconfidence at 0.6–0.9. **Not interpretable yet:** 49 games with shared outcomes.
   It needs a game-bootstrap CI and the same-states model comparison (backtest step).
+
+## R14 — Kalshi: model vs market, and hold-to-settlement backtest (S3/S3b)
+
+`scripts/kalshi_backtest.py` → `results/eval/kalshi_backtest.json`. WP models trained
+1999–2024 with 2025 early stopping (val LL: features 0.4789, no-Vegas 0.5054). 49 games
+mapped.
+
+**Calibration on in-game states** (paired game bootstrap; Δ = model − Kalshi mid):
+- Tune (wk 2–3, 32 games, 4,754 states): mid 0.5745 · features 0.5733
+  (Δ −0.001 [−0.023, +0.020]) · no-Vegas 0.5555 (Δ −0.019 [−0.107, +0.063]) ·
+  blend 0.5721.
+- **Test (wk 4–5, 17 games, 2,670 states):** **mid 0.5266** · features 0.5387
+  (Δ +0.012 [−0.015, +0.037]) · no-Vegas 0.5606 (Δ +0.034 [−0.103, +0.151]) ·
+  blend 0.5307.
+- The market is best on test. No difference is significant, and the test is
+  underpowered (CI widths 0.05–0.25).
+
+**Backtest** (1 contract/signal, hold to settlement, ceil taker fee; L and θ chosen on
+wk 2–3):
+- features: selected L=5 s, θ=0.02; tune +$34.6 (2,384 trades); **test −$115.2**
+  (1,342 trades, −8.6¢/trade, CI [−$359, +$122]).
+- no-Vegas: selected L=5 s, θ=0.02; tune +$362.8 (3,696); **test −$43.7** (2,114,
+  −2.1¢/trade, CI [−$435, +$381]).
+
+**Reviewer notes:** (1) the selected θ sits at the grid's lower edge (tuning wanted
+maximal trading), a noise-fitting signal; (2) stacking 1 contract per signal on the
+same game's outcome makes PnL a function of a few results. Per-game position caps,
+exits, and depth-capped sizing (D45-E) are not yet implemented, so treat this as a
+first pass; (3) 2026 in-game log loss (0.53–0.57) is far above the 2024–25 test
+(0.447). Small, upset-heavy sample.
+
+**Conclusion:** no model beats the Kalshi moneyline; no tradable edge detected. This
+matches the teammate's crypto-binary finding of a well-calibrated market. With 17 test
+games, absence of evidence ≠ evidence of absence.

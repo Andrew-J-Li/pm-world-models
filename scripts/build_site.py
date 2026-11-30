@@ -369,7 +369,10 @@ def main():
         brows = [[m, f'L={b["selected"]["L"]}s θ={b["selected"]["theta"]}', b["test"]["trades"], f'${b["test"]["pnl_usd_per_contract_unit"]:.2f}', ci(b["test"]["game_bootstrap_ci95"])] for m, b in bt["backtest"].items()]
         body += f"""<h2>Model vs market</h2>{table(["weeks", "model", "log loss"], crows)}
 <h2>Hold-to-settlement backtest (1 contract per signal, taker fee rounded up)</h2>{table(["model", "selected on weeks 2–3", "test trades", "test PnL", "game-bootstrap 95% CI"], brows)}
-<p class="muted">17 test games: PnL is exploratory, and only "significant edge or not" is claimed.</p>"""
+<h2>What this says</h2>
+<p><b>The market wins on test.</b> On weeks 4–5 the Kalshi mid has the lowest log loss, and every model trails it, though not significantly. With 17 games the paired CIs are 0.05–0.25 wide, far wider than any realistic edge. The no-Vegas model's apparent advantage on weeks 2–3 did not carry over.</p>
+<p><b>No tradable edge.</b> Tuning picked the smallest threshold in the grid (2¢), i.e. it wanted to trade as much as possible. That is a noise-fitting pattern, the opposite of the healthy "validation refuses to trade" outcome. Test PnL is negative for both models, with CIs spanning hundreds of dollars. Holding one contract per signal to settlement also stacks many bets on each game's single outcome, so PnL mostly tracks a few results. Per-game caps, exits and depth-limited size are the next version.</p>
+<p class="muted">2026 in-game states are much harder than the 2024–25 test (log loss 0.53–0.57 vs 0.447): a small, upset-heavy sample. Conclusions are "no detectable edge", not "no edge".</p>"""
     else:
         body += pending("Running: calibration of the no-Vegas MLP vs the Kalshi mid on in-game states (tuned on weeks 2–3, tested on weeks 4–5), then a hold-to-settlement backtest with fees, depth-capped size, per-week results and game-clustered errors. The clock alignment check (Data page) must pass first.")
     page("kalshi.html", body)
