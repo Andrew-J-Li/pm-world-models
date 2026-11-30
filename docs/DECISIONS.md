@@ -230,3 +230,9 @@ confound. For each input (raw features; z of random init, none s0, EMA s0, SIGRe
 VICReg s0), the MLP config is selected on val from the same 8-point grid: hidden ∈
 {64, 256} × dropout ∈ {0.1, 0.5} × weight decay ∈ {1e-4, 1e-2}. The identical grid is used for every input, so the tuning budget is equal. Early stopping is on val. Test is reported once for the
 val-selected config. Seed 0 only (budget), so this is exploratory.
+
+**D38. C2 closes the readout question** (R10). The GPU session is stopped. I'm stopping
+autonomous ablation here: the remaining principled steps (rolling retrain or the
+identity-drift test, a stochastic predictor for counterfactuals, the Kalshi backtest)
+are new research directions, not ablations of the current setup, and they deserve the
+user's prioritization.

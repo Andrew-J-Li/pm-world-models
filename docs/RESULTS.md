@@ -262,3 +262,36 @@ Takeaways:
    still memorizable. So it's isotropy plus SIGReg's normality constraint, not
    isotropy alone. Single post-hoc check; treat as a hypothesis.
 3. A plain MLP on the 19 hand features is the strongest WP model we have (0.4466 test).
+
+## R10 — Post-hoc C2 (D37): regularized nonlinear readout, equal tuning budget
+
+Same 8-config MLP grid for every input, selected on val, test once (seed 0).
+Output: `results/eval/mlp_probe_grid_5ckpts.json`.
+
+| Input | Selected config | Val | Test | Test Δ vs features [95% CI] |
+|---|---|---|---|---|
+| **raw 19 features** | h256, drop 0.1 | 0.4523 | **0.4466** | — |
+| z: random init | h64, drop 0.1 | 0.4591 | 0.4556 | +0.009 [+0.004, +0.015] |
+| z: none (collapsed) | h64, drop 0.1 | 0.4601 | 0.4561 | +0.010 [+0.003, +0.017] |
+| z: EMA m=0.996 | h64, drop 0.5 | 0.4651 | 0.4637 | +0.017 [+0.009, +0.026] |
+| z: SIGReg λ=1 | h64, drop 0.5 | **0.4530** | 0.4656 | +0.019 [+0.012, +0.026] |
+| z: VICReg λ=0.1 | h64, drop 0.5 | 0.4703 | 0.4698 | +0.023 [+0.014, +0.032] |
+
+(Weight decay 1e-4 vs 1e-2 made no difference anywhere. Dropout and width did.)
+
+Findings:
+1. **With an equal, tuned nonlinear readout, every latent is significantly worse than
+   the raw features on test.** The gap is the representation, not the readout. That
+   answers the C1 question.
+2. **Under a nonlinear readout, pretrained latents are *worse* than an untrained
+   encoder** (opposite of the linear-probe ordering in R7). Pretraining adds
+   information that a flexible model latches onto and that doesn't transfer.
+3. **Val→test generalization gap:** SIGReg nearly matches the features on val (2023:
+   0.4530 vs 0.4523) but not on test (2024–25: +0.019). Hypothesis (untested): the
+   latent encodes team/player identity and strength learned through 2022. That is
+   still informative for 2023 but stale by 2024–25 (roster turnover). This would also
+   explain R9's memorization and R7's small hybrid effects. A test would be a rolling
+   retrain, or removing team/player embeddings (single-seed B result: no-player had no
+   linear-probe effect).
+4. The best WP model in this project is a plain MLP on hand-crafted pre-snap features
+   (test 0.4466, better than LightGBM's 0.4481).

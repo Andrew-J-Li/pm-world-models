@@ -1,12 +1,12 @@
 # Post-hoc check C1 (D35): new GPU session, rebuild data, stage checkpoints from Azure
 # (via local scratch, deleted after upload), run scripts/mlp_probe.py in blocking mode.
-param([string]$Session = "gpu", [string]$Scratch, [string]$Tags = "", [string]$Grid = "0")
+param([string]$Session = "gpu", [string]$Scratch, [string]$TagList = "", [string]$Grid = "0")
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $tags = @("rand_init_s0", "none_s0_lam1.0", "ema_s0_lam1.0_m0.996", "ema_s1_lam1.0_m0.996", "ema_s2_lam1.0_m0.996",
           "sigreg_s0_lam1.0", "sigreg_s1_lam1.0", "sigreg_s2_lam1.0", "vicreg_s0_lam0.1", "vicreg_s1_lam0.1", "vicreg_s2_lam0.1")
-if ($Tags) { $tags = $Tags -split "," }
+if ($TagList) { $tags = $TagList -split "," }  # NB: PowerShell names are case-insensitive ($Tags == $tags)
 if (-not ((colab sessions 2>&1 | Out-String) -match "\[$Session\]")) {
   foreach ($try in 1..3) {
     $o = colab new -s $Session --gpu T4 2>&1 | Out-String
