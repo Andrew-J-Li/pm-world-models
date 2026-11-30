@@ -33,7 +33,12 @@ def main():
     feats = F.CLOCK_FEATURES + [n for _, n in DIFFS] + [f"d_{q}" for q in QB] + ["qb_avail"]
     per_season = {}
     for s in range(1999, 2027):
-        st = F.load_states([s])
+        # same row filter as the token sequences (nflwm/seq.py), not build_state(): build_state drops
+        # rows with any null WP feature, which left ~4% of tokens unmatched (caught by the coverage assert)
+        pbp = F.add_clock_features(F.load_pbp([s]))
+        st = (pbp.filter(pl.col("play_type").is_in(list(F.PLAY_TYPES)) & pl.col("game_seconds_remaining").is_not_null()
+                         & pl.col("result").is_not_null() & (pl.col("result") != 0))
+              .select("game_id", "play_id", "season", *F.CLOCK_FEATURES).with_columns(pl.col("play_id").cast(pl.Int64)))
         st = S.attach(st, [s], team, qbs, starters)
         cols = {}
         for c, name in DIFFS:
