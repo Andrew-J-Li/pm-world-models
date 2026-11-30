@@ -318,3 +318,21 @@ The pregame line carries ≈0.036 log loss of information. This is the ceiling f
 roster features in a no-Vegas model, and it is ≫ the MDE (≈0.008), so building
 roster-capability features is justified (D47 rules). The no-Vegas MLP matches
 nflfastR's spread-free WP (0.4841).
+
+## R12 — S6 clock-state feature (D48), test 2024–25 once
+
+`scripts/clock_ablation.py` → `results/eval/clock_ablation.json`.
+
+**Proxy validation (2023), passed.** Game-clock seconds between consecutive snaps:
+clock_stopped=0 median 38 s (IQR 33–42, n=23,954); clock_stopped=1 median 6 s
+(IQR 4–9, n=17,511).
+
+| Test 2024–25 | features MLP | + clock features | paired Δ [95% CI] |
+|---|---|---|---|
+| all plays (90,913) | 0.4472 | 0.4462 | −0.0010 [−0.0042, +0.0021] |
+| Q4/OT, \|score diff\| ≤ 8 (12,742) | 0.5030 | 0.4993 | −0.0037 [−0.0078, +0.0004] |
+
+Val: 0.4544 → 0.4524. Primary (overall) result: no detectable effect (MDE ≈ 0.008),
+as pre-registered. Secondary (late and close): directionally helpful, but the CI
+includes 0 (subset MDE ≈ 0.006), so this is suggestive, not established. The feature is
+kept for subsequent models (cheap, causal, validated).

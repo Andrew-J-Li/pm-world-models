@@ -198,11 +198,26 @@ def main():
     # ================= fundamentals
     q = m_b["lightgbm"]["log_loss_by_qtr"]
     qrows = [[f"Q{k}" if k != "5" else "OT", f'{v:.3f}'] for k, v in sorted(q.items())]
+    ca = jl(f"{R}/eval/clock_ablation.json")
+    if ca:
+        pv = {r["clock_stopped"]: r for r in ca["proxy_validation_2023"]}
+        o, lc = ca["test_overall"], ca["test_late_close"]
+        k = "mlp_features+clock - mlp_features"
+        clock_html = (f"<p>A causal proxy built from the previous play (incompletion, timeout, score, penalty, possession change, new quarter, two-minute warning, or late out-of-bounds) separates cleanly. "
+                      f"Median game-clock time between snaps is {pv[0]['median_s']:.0f} s when running and {pv[1]['median_s']:.0f} s when stopped (2023). Adding it to the MLP:</p>"
+                      + table(["test 2024–25", "without", "with clock", "Δ [95% CI]"],
+                              [["all plays", f4(o['models']['mlp_features']['log_loss']), f4(o['models']['mlp_features+clock']['log_loss']), ci(o['log_loss_diff_ci95'][k])],
+                               ["Q4/OT, margin ≤ 8", f4(lc['models']['mlp_features']['log_loss']), f4(lc['models']['mlp_features+clock']['log_loss']), ci(lc['log_loss_diff_ci95'][k])]])
+                      + "<p>No detectable effect overall, as expected. Directionally helpful in close late games, where clock state matters, but that CI still includes 0.</p>")
+    else:
+        clock_html = pending("Clock-state ablation running.")
     body = head("Fundamentals", "What's predictable before any model is trained",
                 "Three facts that set the rules for everything else.")
     body += f"""<h2>1 · The current game state is nearly sufficient</h2>
 <p>Three very different models on the same 19 pre-snap features land within 0.002 of each other on test: logistic regression {m_b['logreg']['log_loss']:.4f}, LightGBM {m_b['lightgbm']['log_loss']:.4f}, MLP {mlp_feat['log_loss']:.4f}. That is inside the comparison's minimum detectable effect (≈0.008). How the state is read barely matters; what is in it does. Most of the remaining loss is early-game uncertainty about plays not yet run:</p>
 {table(["quarter", "LightGBM test log loss"], qrows)}
+<h3>Does the model need to know whether the clock is running?</h3>
+{clock_html}
 <h2>2 · The pregame Vegas line is worth {novegas_ll-mlp_feat['log_loss']:.3f} log loss</h2>
 <p>The same MLP without the spread, total and their interaction goes from {mlp_feat['log_loss']:.4f} to {novegas_ll:.4f} on test (paired CI excludes 0). A coin flip scores 0.693; the spread alone, with no game state, scores {m_b['pregame_spread_only']['log_loss']:.4f}. The closing line already prices injuries, depth charts and matchups, so {novegas_ll-mlp_feat['log_loss']:.3f} is the <b>ceiling</b> for what roster features could add to a model that doesn't see Vegas.</p>
 <h2>3 · How fast does Kalshi reprice a score, and what does a trade cost?</h2>"""

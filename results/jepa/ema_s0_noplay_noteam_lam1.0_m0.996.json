@@ -1,0 +1,189 @@
+{
+ "args": {
+  "reg": "ema",
+  "seed": 0,
+  "epochs": 30,
+  "bs": 64,
+  "lr": 0.0003,
+  "d": 256,
+  "layers": 4,
+  "lam": 1.0,
+  "ema": 0.996,
+  "horizons": "",
+  "no_teams": true,
+  "mdn": 0,
+  "train_from": 0,
+  "action": false,
+  "no_players": true,
+  "eval_every": 5,
+  "tag": null,
+  "max_games": 0
+ },
+ "tag": "ema_s0_noplay_noteam_lam1.0_m0.996",
+ "n_params": 9254144,
+ "n_train_games": 6404,
+ "n_val_games": 285,
+ "epochs": [
+  {
+   "epoch": 1,
+   "train": {
+    "pred": 0.10726368523175175
+   },
+   "elapsed_s": 60.1940975189209,
+   "rep_val": {
+    "rankme": 37.29181671142578,
+    "rankme_frac": 0.14567115902900696,
+    "std_mean": 0.28865134716033936,
+    "std_min": 0.08556701242923737,
+    "dead_dims": 0,
+    "top1_sv_share": 0.5974521040916443,
+    "sigreg_stat": 0.027862457275390624
+   },
+   "val_pred_loss": 0.022697091475129126,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.4610756039619446,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9985443949699402,
+    "r2_game_seconds_remaining": 0.9939415454864502,
+    "r2_home_has_ball": 0.996614933013916,
+    "r2_home_yardline_100": 0.9890180826187134,
+    "r2_down": 0.9915202260017395,
+    "r2_ydstogo": 0.9952030777931213,
+    "r2_next_play_yards": 0.049110591411590576
+   }
+  },
+  {
+   "epoch": 2,
+   "train": {
+    "pred": 0.04983156609653247
+   },
+   "elapsed_s": 243.42684984207153
+  },
+  {
+   "epoch": 3,
+   "train": {
+    "pred": 0.029683964566724143
+   },
+   "elapsed_s": 283.42057824134827
+  },
+  {
+   "epoch": 4,
+   "train": {
+    "pred": 0.02145543222380156
+   },
+   "elapsed_s": 328.62744092941284
+  },
+  {
+   "epoch": 5,
+   "train": {
+    "pred": 0.018413603527121028
+   },
+   "elapsed_s": 381.768262386322,
+   "rep_val": {
+    "rankme": 34.19103240966797,
+    "rankme_frac": 0.1335587203502655,
+    "std_mean": 0.21881599724292755,
+    "std_min": 0.07757629454135895,
+    "dead_dims": 0,
+    "top1_sv_share": 0.5121162533760071,
+    "sigreg_stat": 0.03204879150390625
+   },
+   "val_pred_loss": 0.0038458858616650105,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.4602881073951721,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9986598491668701,
+    "r2_game_seconds_remaining": 0.9950676560401917,
+    "r2_home_has_ball": 0.9944313168525696,
+    "r2_home_yardline_100": 0.9845430254936218,
+    "r2_down": 0.9777784943580627,
+    "r2_ydstogo": 0.9879393577575684,
+    "r2_next_play_yards": 0.04697728157043457
+   }
+  },
+  {
+   "epoch": 6,
+   "train": {
+    "pred": 0.01680717844110314
+   },
+   "elapsed_s": 511.25168681144714
+  },
+  {
+   "epoch": 7,
+   "train": {
+    "pred": 0.015832570086390073
+   },
+   "elapsed_s": 586.0673758983612
+  },
+  {
+   "epoch": 8,
+   "train": {
+    "pred": 0.015375419316979324
+   },
+   "elapsed_s": 660.9711713790894
+  },
+  {
+   "epoch": 9,
+   "train": {
+    "pred": 0.015018021558771038
+   },
+   "elapsed_s": 697.6744656562805
+  },
+  {
+   "epoch": 10,
+   "train": {
+    "pred": 0.014872582232819337
+   },
+   "elapsed_s": 726.2382822036743,
+   "rep_val": {
+    "rankme": 42.778873443603516,
+    "rankme_frac": 0.16710497438907623,
+    "std_mean": 0.11268959194421768,
+    "std_min": 0.0487341471016407,
+    "dead_dims": 0,
+    "top1_sv_share": 0.28474897146224976,
+    "sigreg_stat": 0.021031103515625
+   },
+   "val_pred_loss": 0.0016260881209746003,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.45895102620124817,
+    "wp_probe_wd": 0.0001,
+    "r2_home_score_diff": 0.9990087747573853,
+    "r2_game_seconds_remaining": 0.9963372349739075,
+    "r2_home_has_ball": 0.9967266917228699,
+    "r2_home_yardline_100": 0.988680362701416,
+    "r2_down": 0.9850738048553467,
+    "r2_ydstogo": 0.9928864240646362,
+    "r2_next_play_yards": 0.04901224374771118
+   }
+  },
+  {
+   "epoch": 11,
+   "train": {
+    "pred": 0.014769648174100584
+   },
+   "elapsed_s": 949.1770741939545
+  },
+  {
+   "epoch": 12,
+   "train": {
+    "pred": 0.014738751824318184
+   },
+   "elapsed_s": 978.1698272228241
+  },
+  {
+   "epoch": 13,
+   "train": {
+    "pred": 0.014725456217137894
+   },
+   "elapsed_s": 1014.5491445064545
+  },
+  {
+   "epoch": 14,
+   "train": {
+    "pred": 0.014695082449972032
+   },
+   "elapsed_s": 1067.640667438507
+  }
+ ]
+}
