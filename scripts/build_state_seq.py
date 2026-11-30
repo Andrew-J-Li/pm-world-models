@@ -32,6 +32,48 @@ QB = ["qb_ypd", "qb_sr", "qb_sack", "qb_int"]
 INJURY = os.environ.get("INJURY") == "1"               # D68: + in-game injury state (nflwm/injury.py)
 INJ_DIR = os.environ.get("INJ_DIR", "/content/work/data/injury")
 INJ_MIN_PARSE = 0.8                                     # D68 (pre-registered): injury text used only where parse rate >= 0.8
+PLAYX = os.environ.get("PLAYX") == "1"                 # D69: explicit previous-play penalty + play-call extras
+PRESNAP = {"False Start", "Delay of Game", "Defensive Offside", "Encroachment", "Neutral Zone Infraction",
+           "Illegal Formation", "Illegal Shift", "Illegal Motion", "Offensive Offside", "Defensive Delay of Game"}
+HOLD = {"Offensive Holding", "Defensive Holding"}
+PI = {"Defensive Pass Interference", "Offensive Pass Interference"}
+PERSONAL = {"Unnecessary Roughness", "Roughing the Passer", "Face Mask", "Unsportsmanlike Conduct", "Horse Collar Tackle",
+            "Taunting", "Personal Foul", "Roughing the Kicker", "Illegal Use of Hands"}
+PX_FEATS = ["d_pen_yds", "d_pen_side", "pen_nullified", "pen_declined", "pen_presnap", "pen_hold", "pen_pi", "pen_personal",
+            "pen_other", "px_shotgun", "px_no_huddle", "px_dropback", "px_scramble", "px_air_yds", "px_air_avail"]
+
+
+def prev_play_extras(pbp, rowfilter):
+    """D69: features of the PREVIOUS token row (play t-1) in the same game, attached to token t.
+    Home-signed quantities are prefixed d_ so the home/away flip negates them."""
+    q = (pbp.filter(rowfilter).sort(["game_id", "play_id"])
+         .with_columns(pl.col("play_id").cast(pl.Int64)))
+    pen = (pl.col("penalty").fill_null(0) == 1)
+    dec = pl.col("desc").fill_null("").str.contains("declined")
+    acc = pen & ~dec
+    away_flag = pl.col("penalty_team") == pl.col("away_team")
+    home_flag = pl.col("penalty_team") == pl.col("home_team")
+    pt = pl.col("penalty_type").fill_null("")
+    cur = q.with_columns(
+        d_pen_yds=pl.when(acc & away_flag).then(pl.col("penalty_yards").fill_null(0) / 10)
+        .when(acc & home_flag).then(-pl.col("penalty_yards").fill_null(0) / 10).otherwise(0.0),
+        d_pen_side=pl.when(pen & away_flag).then(1.0).when(pen & home_flag).then(-1.0).otherwise(0.0),
+        pen_nullified=(pen & (pl.col("play_type") == "no_play")).cast(pl.Float64),
+        pen_declined=(pen & dec).cast(pl.Float64),
+        pen_presnap=(pen & pt.is_in(list(PRESNAP))).cast(pl.Float64),
+        pen_hold=(pen & pt.is_in(list(HOLD))).cast(pl.Float64),
+        pen_pi=(pen & pt.is_in(list(PI))).cast(pl.Float64),
+        pen_personal=(pen & pt.is_in(list(PERSONAL))).cast(pl.Float64),
+        pen_other=(pen & ~pt.is_in(list(PRESNAP | HOLD | PI | PERSONAL))).cast(pl.Float64),
+        px_shotgun=pl.col("shotgun").fill_null(0).cast(pl.Float64),
+        px_no_huddle=pl.col("no_huddle").fill_null(0).cast(pl.Float64),
+        px_dropback=pl.col("qb_dropback").fill_null(0).cast(pl.Float64),
+        px_scramble=pl.col("qb_scramble").fill_null(0).cast(pl.Float64),
+        px_air_yds=(pl.col("air_yards").fill_null(0) / 10).cast(pl.Float64),
+        px_air_avail=pl.col("air_yards").is_not_null().cast(pl.Float64),
+    )
+    shifted = cur.select(["game_id", "play_id"] + [pl.col(c).shift(1).over("game_id").fill_null(0.0).alias(c) for c in PX_FEATS])
+    return shifted
 
 
 def main():
@@ -41,6 +83,8 @@ def main():
         from nflwm import injury as I
         parse = json.load(open(os.environ.get("INJ_PARSE", "/content/work/results/eval/injury_parse.json")))
         feats = feats + I.FEATURES + ["inj_avail"]
+    if PLAYX:
+        feats = feats + PX_FEATS
     per_season = {}
     for s in range(1999, 2027):
         # same row filter as the token sequences (nflwm/seq.py), not build_state(): build_state drops
@@ -60,6 +104,10 @@ def main():
             cols[f"d_{q}"] = pl.col(f"home_{q}") - pl.col(f"away_{q}")
         cols["qb_avail"] = (pl.col("home_qb_ypd").is_not_null() & pl.col("away_qb_ypd").is_not_null()).cast(pl.Float64)
         st = st.with_columns(**cols).with_columns(pl.col("play_id").cast(pl.Int64))
+        if PLAYX:
+            rf = (pl.col("play_type").is_in(list(F.PLAY_TYPES)) & pl.col("game_seconds_remaining").is_not_null()
+                  & pl.col("result").is_not_null() & (pl.col("result") != 0))
+            st = st.join(prev_play_extras(pbp, rf), on=["game_id", "play_id"], how="left")
         if INJURY:
             inj = pl.read_parquet(os.path.join(INJ_DIR, f"inj_{s}.parquet")).with_columns(pl.col("play_id").cast(pl.Int64))
             st = st.join(inj, on=["game_id", "play_id"], how="left")
@@ -73,10 +121,16 @@ def main():
     sd = {c: float(train[c].std() or 1.0) for c in feats}
     for c in ("clock_stopped", "clock_stopped_late", "qb_avail", "inj_avail"):  # binary: keep raw
         mu[c], sd[c] = 0.0, 1.0
+    if PLAYX:  # binaries raw; home-signed penalty features centred at 0 so the flip is exact
+        for c in PX_FEATS:
+            if c in ("d_pen_yds", "d_pen_side"):
+                mu[c] = 0.0
+            elif c != "px_air_yds":
+                mu[c], sd[c] = 0.0, 1.0
     if INJURY:  # home-away injury differences: centre at 0 so the flip (negation) is exact
         for c in I.FEATURES:
             mu[c] = 0.0
-    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE},
+    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE, "playx": PLAYX},
               open(os.path.join(OUT, f"xstate{TAG}_meta.json"), "w"), indent=1)
     cover = {}
     for s, st in per_season.items():

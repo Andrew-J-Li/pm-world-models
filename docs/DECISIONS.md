@@ -615,3 +615,21 @@ signal).** `nflwm/injury.py`, `scripts/build_injury.py`, `results/eval/injury_pa
   injury features are centred exactly.
 - **Injury event tokens:** a possible later transformer-only ablation. The state version is
   primary because every model class can use it.
+
+**D69. Explicit previous-play penalty and play-call extras.** The state change between tokens
+already implies penalty yardage, but only implicitly. Models that see one play at a time
+can't separate "15 yards by play" from "15 yards by penalty", and a nullified play loses its
+content entirely.
+
+Added per token t, all from play t−1 (no leakage), in `scripts/build_state_seq.py`
+(`PLAYX=1`, tag `_px`):
+- **Penalty:** home-signed accepted penalty yards (`d_pen_yds`; declined → 0, since nflverse
+  still lists yards for declined penalties); which side was flagged (`d_pen_side`);
+  nullified-play flag; declined flag; category (pre-snap, holding, pass interference,
+  personal foul, other).
+- **Play calling:** shotgun, no-huddle, QB dropback, scramble, air yards (/10, plus an
+  availability flag).
+- **Not included yet:** participation (2016–25, missing 2026) and FTN charting (2022+).
+
+The `d_` features are centred at 0 so the flip negation is exact. Ablation: rung 3A ± extras,
+3 seeds, val (round 12, after round 11).
