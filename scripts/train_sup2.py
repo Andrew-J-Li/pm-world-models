@@ -153,6 +153,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--smoke", action="store_true", help="300 games, 1 epoch, smoke_ tag; never a result")
     ap.add_argument("--max_epochs", type=int, default=30)
+    ap.add_argument("--patience", type=int, default=3)
+    ap.add_argument("--cosine", action="store_true", help="D65: cosine LR decay over max_epochs (stabilises noisy val)")
+    ap.add_argument("--tag_suffix", default="")
     ap.add_argument("--multitask", action="store_true")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--no_vegas", action="store_true")
@@ -164,7 +167,7 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{args.tag_suffix}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -197,6 +200,7 @@ def main():
         print("init from", args.init_jepa, "missing", len(missing.missing_keys), flush=True)
     trg = {k: v.to(dev) for k, v in tr.items()}
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4 if not args.init_jepa else 1e-4, weight_decay=0.05)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.max_epochs) if args.cosine else None
     best, best_state, bad, log, t0 = 1e9, None, 0, [], time.time()
     for ep in range(args.max_epochs):
         model.train()
@@ -209,6 +213,8 @@ def main():
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
+        if sched:
+            sched.step()
         pv = predict(model, va)
         m = va["mask"]
         vll = M.log_loss(va["label"][:, None].expand_as(m)[m].float().numpy(), pv[m].numpy())
@@ -219,7 +225,7 @@ def main():
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
         else:
             bad += 1
-            if bad >= 3:
+            if bad >= args.patience:
                 break
     model.load_state_dict(best_state)
     torch.save(best_state, f"{ROOT}/results/jepa/{tag}.pt")

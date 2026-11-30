@@ -569,3 +569,11 @@ causally (no parameters learned). Disclosed exception: the R14 Kalshi backtest r
 MLPs on 1999–2024 with 2025 early stopping. Those models are separate from the WP-table
 models, and the D63 market-accuracy tables use the frozen 1999–2022 models. Footer and
 Data page updated.
+
+**D65. Ladder training schedule fix, before any ladder decision.** Round 6/7 S5 v2 runs used
+constant LR 3e-4 with early-stopping patience 3. Their val loss swings 0.47–0.50 between
+epochs, and seed 2 stopped at epoch 4 in both rung 1 and the clock arm. Decision: re-run
+every ladder arm with cosine LR decay over 30 epochs and patience 8, identically for all
+arms, 3 seeds, val only (tags `*_cos`, `scripts/colab_round9.ps1`). Ladder decisions are
+taken from the `_cos` runs. The round 6/7 numbers stay in R21 as the first pass; the
+carryover conclusion is reported from both passes. No test data is touched.
