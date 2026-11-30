@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+data/
+*.parquet
+*.jsonl.gz
+*.pt
+.env
+.claude/settings.local.json
