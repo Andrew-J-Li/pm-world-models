@@ -18,7 +18,7 @@ OUT = "site"
 BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
          ("jepa.html", "JEPA"), ("probes.html", "Probes"), ("winprob.html", "Win probability"),
-         ("football.html", "Football IQ"), ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("limits.html", "Limits")]
+         ("football.html", "Football IQ"), ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("models.html", "Models"), ("limits.html", "Limits")]
 FOOT = ("nflverse play-by-play 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (each frozen config evaluated once) · "
         "Kalshi NFL tape 2026-09-15 → 10-09 · CIs: paired game-level bootstrap.")
 
@@ -56,6 +56,19 @@ def table(cols, rows, hl=()):
     h = "".join(f"<th>{x}</th>" for x in cols)
     b = "".join(f'<tr{" class=hl" if i in hl else ""}>' + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for i, r in enumerate(rows))
     return f'<div class="tablewrap"><table><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table></div>'
+
+
+CARD = {"mlp": "card-mlp", "gbm": "card-gbm", "enc": "card-enc", "obj": "card-obj", "act": "card-act",
+        "probe": "card-probe", "sup": "card-sup", "v2": "card-v2", "state": "card-state", "nflfastr": "card-nflfastr",
+        "market": "card-market"}
+
+
+def mcard(text, card):
+    return f'<a class="ml" href="models.html#{CARD[card]}">{text}</a>'
+
+
+def src(text):
+    return f'<p class="src">Source: {text}</p>'
 
 
 def pending(text):
@@ -221,7 +234,7 @@ def main():
 </div>
 <h2>Play-by-play, every season</h2>
 <p>All 28 seasons from nflverse, which starts in 1999. Train 1999–2022, validation 2023, test 2024–25. 2026 is held back for the Kalshi window.</p>
-{table(["season", "games", "reg", "post", "plays", "first", "last"], rows)}
+{table(["season", "games", "reg", "post", "plays", "first", "last"], rows)}{src("<code>docs/data_profile/nflverse.json</code> (<code>scripts/profile_nflverse.py</code>)")}
 <h2>Field coverage</h2>
 <p>Share of plays with a non-null value. Pass depth and air yards begin in 2006. <code>time_of_day</code> (needed to align with Kalshi) is complete from 2016.</p>
 {table(["field", "1999", "2005", "2006", "2016", "2026"], covrows)}
@@ -235,7 +248,7 @@ def main():
 <li><b>Extract → moneyline quote series.</b> Last home-team yes bid/ask per second for the 49 in-window games: 3.34M quote-seconds across 98 tickers.</li>
 </ol>
 <h2>Kalshi NFL extract by market type</h2>
-{table(["market type", "markets", "trades", "notional", "median spread ($)"], krows, hl=(0,))}
+{table(["market type", "markets", "trades", "notional", "median spread ($)"], krows, hl=(0,))}{src("<code>docs/data_profile/kalshi/summary.json</code> (<code>scripts/summarize_kalshi_nfl.py</code>)")}
 <h2>Does nflverse's play clock line up with Kalshi?</h2>
 {(f"<p><b>Yes, on average.</b> The impulse response around {irtd['0']['n']} touchdowns is flat before the nflverse timestamp ({irtd['-10']['mean_cents']:+.2f}¢ at −10 s, {irtd['0']['mean_cents']:+.2f}¢ at 0) and moves after it ({irtd['10']['mean_cents']:+.1f}¢ by +10 s; see Fundamentals). A per-touchdown estimate from the largest nearby jump gives a median offset of <b>{clock['median']:+.0f} s</b>, inside the pre-registered ±10 s, but only {clock['share_within_10s']:.0%} of touchdowns individually. The tail (IQR {clock['iqr'][0]:+.0f} to {clock['iqr'][1]:+.0f} s) is that method catching the big play that set up the score, not clock drift.</p>") if clock else pending("Clock validation is running (D45-B). The backtest is trusted only if the median offset is within ±10 s.")}
 <p class="muted">Capture: 2026-09-15 20:35 UTC → 2026-10-09 19:59, plus 11-17 08:00 → 11-18 05:59 (no games). Polymarket's sports tape had no NFL markets.</p>"""
@@ -261,7 +274,7 @@ def main():
                 "Three facts that set the rules for everything else.")
     body += f"""<h2>1 · The current game state is nearly sufficient</h2>
 <p>Three very different models on the same 19 pre-snap features land within 0.002 of each other on test: logistic regression {m_b['logreg']['log_loss']:.4f}, LightGBM {m_b['lightgbm']['log_loss']:.4f}, MLP {mlp_feat['log_loss']:.4f}. That is inside the comparison's minimum detectable effect (≈0.008). How the state is read barely matters; what is in it does. Most of the remaining loss is early-game uncertainty about plays not yet run:</p>
-{table(["quarter", "LightGBM test log loss"], qrows)}
+{table(["quarter", "LightGBM test log loss"], qrows)}{src("<code>results/baselines.json</code> (<code>scripts/run_baselines.py</code>, RESULTS R1)")}
 <h3>Does the model need to know whether the clock is running?</h3>
 {clock_html}
 <h2>2 · The pregame Vegas line is worth {novegas_ll-mlp_feat['log_loss']:.3f} log loss</h2>
@@ -310,7 +323,7 @@ def main():
 <figure><div class="chart" id="wp"></div><figcaption>Linear-probe win-probability log loss on validation. "none" gets worse the longer it trains.</figcaption></figure>
 <p>1-D projection tests are weak against dimensional collapse. Rank-15 data whose marginal variances stay near 1 scores only 36 on the SIGReg statistic, against roughly 800–1,000 for scale collapse. That explains the λ=0.1 run. The practical rule: track per-dim std <i>and</i> RankMe.</p>
 <h2>All runs</h2>
-{table(["run", "reg", "strength", "seed", "variant", "epochs", "val WP probe", "RankMe", "std"], runs)}
+{table(["run", "reg", "strength", "seed", "variant", "epochs", "val WP probe", "RankMe", "std"], runs)}{src("<code>results/jepa/&lt;run&gt;.json</code> (<code>scripts/train_jepa.py</code>; RESULTS R3-R5, R16)")}
 <p class="muted">"val WP probe" is a logistic probe on frozen z, fit on 300k train tokens with its penalty chosen on val. Lower is better. Single runs are exploratory; the 3-seed comparison is on Probes.</p>"""
     page("jepa.html", body,
          f"lineChart(document.getElementById('std'),{ser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
@@ -319,14 +332,14 @@ def main():
 
     # ================= probes
     lgb_j = next(iter(tests.values()))["models"]["lightgbm_features"]["log_loss"]
-    prow = [["handcrafted (19 features)", "–", f4(lgb_j) + " (LightGBM)", f4(mlp_feat["log_loss"]) + " (MLP)"],
-            ["untrained encoder", "1", f4(rand_probe), f4(c2["rand_init_s0"]["test"]["models"]["mlp_z"]["log_loss"])]]
+    prow = [[mcard("handcrafted (19 features)", "mlp"), "–", f4(lgb_j) + " (LightGBM)", f4(mlp_feat["log_loss"]) + " (MLP)"],
+            [mcard("untrained encoder", "enc"), "1", f4(rand_probe), f4(c2["rand_init_s0"]["test"]["models"]["mlp_z"]["log_loss"])]]
     for n, pat in METH.items():
         h = [tests[pat.format(s)]["models"]["lightgbm_features+zpc"]["log_loss"] for s in range(3)]
         tag0 = pat.format(0)
         mlpz = c2[tag0]["test"]["models"]["mlp_z"]["log_loss"] if tag0 in c2 else None
-        prow.append([f"JEPA · {n}", "3", f"{st.mean(probe[n]):.4f} ± {st.stdev(probe[n]):.4f}", f4(mlpz) if mlpz else "–"])
-    sup_rows = [[k, f4(v["best_val_ll"]), f4(v["test"]["models"]["transformer_supervised" if k.startswith("sup") else "transformer_v2"]["log_loss"]),
+        prow.append([mcard(f"JEPA · {n}", "obj"), "3", f"{st.mean(probe[n]):.4f} ± {st.stdev(probe[n]):.4f}", f4(mlpz) if mlpz else "–"])
+    sup_rows = [[mcard(k, "sup" if k.startswith("sup") else "v2"), f4(v["best_val_ll"]), f4(v["test"]["models"]["transformer_supervised" if k.startswith("sup") else "transformer_v2"]["log_loss"]),
                  f4(v["test"]["models"]["mlp_features"]["log_loss"]), ci(list(v["test"]["log_loss_diff_ci95"].values())[0])]
                 for k, v in sorted(sups.items()) if v and not k.startswith("smoke")]
     hyb = [[n, f"{st.mean(tests[p.format(s)]['models']['lightgbm_features+zpc']['log_loss'] for s in range(3)):.4f}",
@@ -341,24 +354,25 @@ def main():
     if g1:
         g1 = g1["ckpts"]
         ref = c2["sigreg_s0_lam1.0"]
-        rows_s1 = [["SIGReg, with IDs", f4(ref["val"]["mlp_z"]), f4(ref["test"]["models"]["mlp_z"]["log_loss"]),
+        rows_s1 = [[mcard("SIGReg, with IDs", "enc"), f4(ref["val"]["mlp_z"]), f4(ref["test"]["models"]["mlp_z"]["log_loss"]),
                     f'{ref["test"]["models"]["mlp_z"]["log_loss"] - ref["val"]["mlp_z"]:+.4f}', ci(ref["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])]]
         for lab, t in (("SIGReg, no team/player IDs", "sigreg_s0_noplay_noteam_lam1.0"), ("SIGReg, 2013–2022 only", "sigreg_s0_from2013_lam1.0"),
                        ("EMA, no team/player IDs", "ema_s0_noplay_noteam_lam1.0_m0.996"), ("EMA, 2013–2022 only", "ema_s0_from2013_lam1.0_m0.996")):
             r = g1[t]
-            rows_s1.append([lab, f4(r["val"]["mlp_z"]), f4(r["test"]["models"]["mlp_z"]["log_loss"]),
+            rows_s1.append([mcard(lab, "enc"), f4(r["val"]["mlp_z"]), f4(r["test"]["models"]["mlp_z"]["log_loss"]),
                             f'{r["test"]["models"]["mlp_z"]["log_loss"] - r["val"]["mlp_z"]:+.4f}', ci(r["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])])
         s1_readout = ("<p>Same tuned-MLP readout, scored once on 2024–25. Pre-registered rule: identity drift is confirmed if removing IDs or training on recent seasons shrinks SIGReg's val→test gap by at least half without worse test loss.</p>"
                       + table(["latent (seed 0)", "val", "test", "val→test gap", "test Δ vs features [CI]"], rows_s1, hl=(3,))
+                      + src("<code>results/eval/mlp_probe_grid_s1.json</code> (<code>scripts/mlp_probe.py</code> GRID=1, R16)")
                       + "<p><b>Confirmed.</b> Both arms remove SIGReg's +0.013 gap, which is the explicit-identity-drift case. The prescribed fix is to replace IDs with as-of-kickoff team and QB state (running). Without IDs, the EMA latent reaches 0.4504 on test, <b>statistically tied with the hand features</b>, the first learned representation to get there. Single seed; multi-seed confirmation is next.</p>")
     else:
         s1_readout = ""
     body = head("Probing the latent", "What the latent knows about who wins",
                 "Frozen representations against three bars: handcrafted features, an untrained encoder, and a supervised transformer trained on the label.")
     body += f"""<p>Each representation is frozen. A readout (logistic, or an MLP tuned on an 8-config grid) predicts the home win at every play. Its penalty and configuration are chosen on 2023, and it is scored once on 2024–25 (90,913 plays, 569 games). The bars that matter are the <b>untrained</b> encoder of the same architecture, and a <b>supervised</b> transformer trained end-to-end on the win label.</p>
-{table(["representation", "seeds", "test · linear probe", "test · tuned MLP (seed 0)"], prow, hl=(0,))}
+{table(["representation", "seeds", "test · linear probe", "test · tuned MLP (seed 0)"], prow, hl=(0,))}{src("<code>results/eval/wp_test_*.json</code> (<code>scripts/eval_wp.py</code>, R7); <code>results/eval/mlp_probe_grid_5ckpts.json</code> (<code>scripts/mlp_probe.py</code>, R10)")}
 <h2>Supervised transformer over plays (the fair deep baseline)</h2>
-{table(["run", "val", "test transformer", "test features MLP", "Δ vs MLP [95% CI]"], sup_rows) if sup_rows else pending("Running: the same transformer trained end-to-end on the win label (3 seeds), with and without identity inputs, plus a v2 with multi-task heads, flip augmentation and JEPA initialisation. A deep model is declared better only if its multiple-comparison-corrected CI excludes 0 in its favour.")}
+{(table(["run", "val", "test transformer", "test features MLP", "Δ vs MLP [95% CI]"], sup_rows) + src("<code>results/eval/sup_s*.json</code> (<code>scripts/train_sup.py</code>, R15)")) if sup_rows else pending("Running: the same transformer trained end-to-end on the win label (3 seeds), with and without identity inputs, plus a v2 with multi-task heads, flip augmentation and JEPA initialisation. A deep model is declared better only if its multiple-comparison-corrected CI excludes 0 in its favour.")}
 <h2>What this says</h2>
 <p><b>Pretraining helps the representation, a little.</b> With a linear readout, every working JEPA beats the untrained encoder on test, and the collapsed one is worst. SIGReg is best and most stable on test (EMA was most stable on val; the ranking among working methods is within noise).</p>
 <p><b>But the latent does not add information the features lack.</b> Adding 32 principal components of z to LightGBM changes test log loss by at most 0.0014, inside the 0.004 minimum detectable effect:</p>
@@ -373,15 +387,15 @@ def main():
 
     # ================= win probability
     # class = Vegas usage: "v" uses the pregame spread/total (JEPA tokens include them), "nv" doesn't
-    rows_wp = [("nflfastR Vegas WP", "external model · training seasons unverified", vegas["log_loss"], "v"),
-               ("MLP · 19 features", "ours · best", mlp_feat["log_loss"], "v"),
-               ("LightGBM · 19 features", "ours", m_r1["lightgbm"]["log_loss"], "v"),
-               ("logistic regression", "ours", m_b["logreg"]["log_loss"], "v"),
-               ("JEPA latent, SIGReg", "linear probe, mean of 3 seeds", st.mean(probe["SIGReg λ=1"]), "v"),
-               ("JEPA latent, untrained", "linear probe", rand_probe, "v"),
-               ("JEPA latent, collapsed", "linear probe, mean of 3 seeds", st.mean(probe["none"]), "v"),
-               ("MLP · 19 features minus 3", "ours · spread, total, interaction removed", novegas_ll, "nv"),
-               ("nflfastR WP", "external model", m_r1["nflfastR_wp(ref,in-sample)"]["log_loss"], "nv"),
+    rows_wp = [(mcard("nflfastR Vegas WP", "nflfastr"), "external model · training seasons unverified", vegas["log_loss"], "v"),
+               (mcard("MLP · 19 features", "mlp"), "ours · best", mlp_feat["log_loss"], "v"),
+               (mcard("LightGBM · 19 features", "gbm"), "ours", m_r1["lightgbm"]["log_loss"], "v"),
+               (mcard("logistic regression", "gbm"), "ours", m_b["logreg"]["log_loss"], "v"),
+               (mcard("JEPA latent, SIGReg", "enc"), "linear probe, mean of 3 seeds", st.mean(probe["SIGReg λ=1"]), "v"),
+               (mcard("JEPA latent, untrained", "enc"), "linear probe", rand_probe, "v"),
+               (mcard("JEPA latent, collapsed", "enc"), "linear probe, mean of 3 seeds", st.mean(probe["none"]), "v"),
+               (mcard("MLP · 19 features minus 3", "mlp"), "ours · spread, total, interaction removed", novegas_ll, "nv"),
+               (mcard("nflfastR WP", "nflfastr"), "external model", m_r1["nflfastR_wp(ref,in-sample)"]["log_loss"], "nv"),
                ("pregame spread only", "no game state", m_b["pregame_spread_only"]["log_loss"], "v")]
     wp_table = [[f'<span class="sw {c}"></span>{lab}', f4(v), f"{v - vegas['log_loss']:+.4f}"] for lab, _, v, c in rows_wp]
     legend = ('<div class="legend"><span><i class="sw v"></i>uses the pregame betting line (spread and total)</span>'
@@ -392,7 +406,7 @@ def main():
 <h2>What "nflfastR Vegas WP" is</h2>
 <p>It is not betting odds. It is the per-play output of nflfastR's own win-probability model (gradient-boosted trees), which takes the pregame closing spread as an input and fades it as the game goes on. It is stored in the play-by-play as <code>vegas_home_wp</code>. Its training seasons are <b>not documented in the data</b>, so they may overlap our test seasons. Either way, on these plays it beats every model here. Our best, the features MLP, trails it by {mlp_feat['log_loss']-vegas['log_loss']:.4f} (Brier {mlp_feat['brier']:.4f} vs {vegas['brier']:.4f}). The paired CI for that gap is still to be computed; the comparison's minimum detectable effect is about 0.008.</p>
 <h2>All rows</h2>
-{legend}{table(["model", "test log loss", "Δ vs nflfastR Vegas WP"], wp_table, hl=(1,))}
+{legend}{table(["model", "test log loss", "Δ vs nflfastR Vegas WP"], wp_table, hl=(1,))}{src("<code>results/baselines.json</code> (R1), <code>results/eval/mlp_probe_grid_5ckpts.json</code> (R10), <code>results/eval/wp_test_*.json</code> (R7), no-Vegas run (R11)")}
 <p>Every JEPA latent counts as using the betting line: the spread and total are part of each play token's state, so even the untrained encoder sees them.</p>
 <h2>What this says</h2>
 <p><b>The Vegas line does most of the work.</b> Removing it costs our MLP {novegas_ll-mlp_feat['log_loss']:.3f}, and nflfastR's own model loses about as much without it ({m_r1['nflfastR_wp(ref,in-sample)']['log_loss']:.4f}). Any trading claim therefore uses the no-Vegas model, because trading the market with the market's own pregame line is partly circular.</p>
@@ -448,10 +462,10 @@ def main():
         crow.append([n, f'<span class="{"pos" if a > 0 else "neg"}">{a*100:+.0f}</span>', f'<span class="{"pos" if b > 0 else "neg"}">{b*100:+.0f}</span>'])
     v = {k: cf[k]["validation"] for k in cf}
     vrow = [[lab, f'{v[k]["action_mse_reduction_pct"]:.1f}%', f'{v[k]["corr_wp_pred_vs_actual_next"]:.3f}', f'{v[k]["logloss_wp_of_predicted_next"]:.4f} / {v[k]["logloss_wp_of_actual_next"]:.4f}']
-            for lab, k in (("EMA + action", "ema_s0_act_lam1.0_m0.996"), ("SIGReg + action", "sigreg_s0_act_lam1.0"))]
+            for lab, k in ((mcard("EMA + action", "act"), "ema_s0_act_lam1.0_m0.996"), (mcard("SIGReg + action", "act"), "sigreg_s0_act_lam1.0"))]
     s2 = [jl(f"{R}/analysis/cf_ema_s{s}_act_mdn8_lam1.0_m0.996_all.json") for s in range(3)]
     if all(s2):
-        gl = [[f"seed {i}", f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}', f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]',
+        gl = [[mcard(f"seed {i}", "act"), f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}', f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]',
                f'{x["goal_line"]["share_run_better"]:.1%}', f'{x["validation"]["action_mse_reduction_pct"]:.1f}%', f'{x["validation"]["corr_wp_pred_vs_actual_next"]:.2f}'] for i, x in enumerate(s2)]
         ln = [n for n in s2[0]["lynch"]["counterfactuals"] if not n.startswith("actual")]
         lr = [[n] + [f'{x["lynch"]["counterfactuals"][n]["delta_vs_actual_k1"]*100:+.0f}' for x in s2] for n in ln]
@@ -460,6 +474,7 @@ def main():
                    + "<p><b>The seeds agree on a null.</b> At the goal line, running and passing are worth the same to within about half a win-probability point. That is what game theory predicts if teams mix their calls optimally: at equilibrium, neither call should be better.</p>"
                    + "<h3>The Lynch call under the stochastic model (ΔWP pts vs the actual pass)</h3>"
                    + table(["counterfactual", "seed 0", "seed 1", "seed 2"], lr)
+                   + src("checkpoints <code>ema_s{0,1,2}_act_mdn8_lam1.0_m0.996</code> (EMA JEPA + 8-component mixture-density action predictor, with team and player IDs); <code>results/analysis/cf_ema_s*_act_mdn8_lam1.0_m0.996_all.json</code> (R17)")
                    + "<p>Lynch up the middle from shotgun is positive on every seed (+6 to +15). The other run variants flip sign across seeds, so the Lynch play stays a case study.</p>")
     else:
         s2_html = pending("Running: stochastic predictor, 3 seeds.")
@@ -470,7 +485,7 @@ def main():
 {table(["model", "error cut vs shuffled action", "corr(predicted, actual next WP)", "log loss: predicted / actual next"], vrow)}
 <p>Both models use the play call, and their predicted next states track the real ones. Neither result shows that the <i>difference</i> between two actions is right.</p>
 <h2>The Lynch call, one play ahead</h2>
-{table(["counterfactual vs the actual pass", "EMA (ΔWP pts)", "SIGReg (ΔWP pts)"], crow)}
+{table(["counterfactual vs the actual pass", mcard("EMA", "act") + " (ΔWP pts)", mcard("SIGReg", "act") + " (ΔWP pts)"], crow)}{src("checkpoints <code>ema_s0_act_lam1.0_m0.996</code> and <code>sigreg_s0_act_lam1.0</code>, both with team and player IDs; <code>results/analysis/cf_*_lynch.json</code> (<code>scripts/counterfactual.py</code>, R8)")}
 <div class="note">The two models disagree in sign, so the counterfactual is not identified by this data and model class. Reasons: an extreme, out-of-distribution state; a deterministic predictor that outputs the <i>expected</i> next latent for an outcome that is really bimodal (touchdown or turnover); and play calls confounded with defensive looks the model can't see.</div>
 {s2_html}"""
     page("counterfactuals.html", body)
@@ -480,8 +495,8 @@ def main():
                 "Model vs market on 49 in-game NFL games, then a hold-to-settlement backtest. The primary model has no Vegas inputs.")
     if bt and "backtest" in bt:
         cal = {k: bt[k] for k in bt if k.startswith("calibration_")}
-        crows = [[w.replace("calibration_", ""), m, f4(v["log_loss"])] for w, c in cal.items() for m, v in c["models"].items()]
-        brows = [[m, f'L={b["selected"]["L"]}s θ={b["selected"]["theta"]}', b["test"]["trades"], f'${b["test"]["pnl_usd_per_contract_unit"]:.2f}', ci(b["test"]["game_bootstrap_ci95"])] for m, b in bt["backtest"].items()]
+        crows = [[w.replace("calibration_", ""), mcard(m, "market" if m == "kalshi_mid" else "mlp"), f4(v["log_loss"])] for w, c in cal.items() for m, v in c["models"].items()]
+        brows = [[mcard(m, "mlp"), f'L={b["selected"]["L"]}s θ={b["selected"]["theta"]}', b["test"]["trades"], f'${b["test"]["pnl_usd_per_contract_unit"]:.2f}', ci(b["test"]["game_bootstrap_ci95"])] for m, b in bt["backtest"].items()]
         body += f"""<h2>Model vs market</h2>{table(["weeks", "model", "log loss"], crows)}
 <h2>Hold-to-settlement backtest (1 contract per signal, taker fee rounded up)</h2>{table(["model", "selected on weeks 2–3", "test trades", "test PnL", "game-bootstrap 95% CI"], brows)}
 <h2>What this says</h2>
@@ -491,6 +506,27 @@ def main():
     else:
         body += pending("Running: calibration of the no-Vegas MLP vs the Kalshi mid on in-game states (tuned on weeks 2–3, tested on weeks 4–5), then a hold-to-settlement backtest with fees, depth-capped size, per-week results and game-clustered errors. The clock alignment check (Data page) must pass first.")
     page("kalshi.html", body)
+
+    # ================= models (cards)
+    cards = [
+        ("Features MLP (best WP model)", "2-layer MLP, 256 hidden units, GELU, dropout 0.1, AdamW lr 1e-3, weight decay 1e-4, early stopping on 2023; config chosen from an 8-point grid (D37). Inputs: 19 pre-snap features (score diff, game and half seconds left, quarter, possession, down, distance, field position, goal-to-go, both teams' timeouts, closing spread and total, 2nd-half kickoff, overtime, postseason, three interactions), optionally plus 2 clock-state features (D48).", "1M sampled states, 1999-2022", "<code>scripts/mlp_probe.py::train_mlp</code>", "R10, R11, R12"),
+        ("LightGBM / logistic regression", "Gradient-boosted trees (15 leaves, min child 1,000, lr 0.05, 199 rounds) and L2 logistic regression (C=10), both chosen on 2023, on the same 19 features.", "1.05M states, 1999-2022", "<code>scripts/run_baselines.py</code>", "R1"),
+        ("JEPA encoder", "Causal transformer: 4 layers, 256 wide, 4 heads, pre-LayerNorm, GELU, dropout 0.1, final LayerNorm, about 5.4M parameters. Token t = linear(16 state numbers) + linear(7 outcome numbers of play t-1) + embeddings of play t-1's type, run gap, location and pass depth + summed embeddings of play t-1's carrier, target and passer + team embedding (home minus away) + position embedding. No-ID variants drop the player and team embeddings.", "6,404 games, 1999-2022", "<code>nflwm/model.py::PlayEncoder</code>", "R3-R5, R16"),
+        ("JEPA objective", "Predict z(t+k) for k in {1, 2, 4, 8, 16, 32} plays from z(t) with an MLP predictor (256-1024-1024-256, residual) plus a horizon embedding. Anti-collapse: EMA target (momentum 0.996, stop-gradient), VICReg (variance + covariance), SIGReg (Epps-Pulley on 256 random projections, end-to-end), or none. 30 epochs, AdamW 3e-4 one-cycle, batch 64 games.", "same", "<code>nflwm/model.py::JEPA</code>, <code>scripts/train_jepa.py</code>", "R3"),
+        ("Action-conditioned predictor", "The predictor also receives play t's call: type, run gap, location, pass depth, shotgun, and carrier/target/passer embeddings. The deterministic version outputs E[z(t+k)]. The mixture-density version outputs 8 diagonal Gaussians (means, log-variances, weights), trained by NLL against EMA targets; counterfactual WP averages 64 sampled futures.", "same", "<code>nflwm/model.py</code> Predictor / MDNPredictor, <code>scripts/counterfactual.py</code>", "R8, R17"),
+        ("Probes / readouts", "Linear: L2 logistic regression on standardized z (300k train tokens, penalty from {0, 1e-6 ... 1e-3} chosen on 2023). Nonlinear: the features-MLP architecture on z with the same 8-config grid (D37).", "train tokens 1999-2022", "<code>scripts/eval_wp.py</code>, <code>scripts/mlp_probe.py</code>", "R7, R9, R10, R16"),
+        ("Supervised transformer (S0)", "The JEPA encoder architecture with dropout 0.3 and a linear win head at every token, trained end-to-end on the game result (BCE), early stopping on 2023, 3 seeds.", "6,404 games, 1999-2022", "<code>scripts/train_sup.py</code>", "R15"),
+        ("Play transformer v2 (S5)", "Encoder with no identity embeddings plus a flip-flag embedding; heads for win (BCE), final-margin bins (-40 to +40) and next-play outcome (yard bins, turnover/TD/FG); home/away flip augmentation; optional JEPA initialization and no-Vegas inputs.", "same", "<code>scripts/train_sup2.py</code>", "running"),
+        ("As-of-kickoff state (S7)", "Elo (K=20, home 48, one-third regression between seasons, margin multiplier; computed from play-by-play results), exponentially weighted team offense/defense rates (half-life 6 games), active-QB rates shrunk with k=150; strictly from earlier games, no nflfastR model outputs.", "1999-2026 (causal)", "<code>nflwm/strength.py</code>, <code>scripts/state_ablation.py</code>", "running"),
+        ("nflfastR Vegas WP (external)", "nflfastR's own gradient-boosted WP model with the pregame spread (<code>vegas_home_wp</code>). Training seasons unverified.", "unknown", "nflverse play-by-play column", "R1"),
+    ]
+    body = head("Model cards", "Every model, in one place", "Architecture, training data, code and the results each one produced.")
+    ids = ["card-mlp", "card-gbm", "card-enc", "card-obj", "card-act", "card-probe", "card-sup", "card-v2", "card-state", "card-nflfastr"]
+    cards.append(("Kalshi market mid (external)", "Midpoint of the best yes bid and ask for the home team's KXNFLGAME market, last quote at or before the snap time + latency.", "n/a", "<code>scripts/extract_kalshi_ml.py</code>", "R13, R14"))
+    ids.append("card-market")
+    body += table(["model", "architecture", "trained on", "code", "results"],
+                  [[f'<b id="{i}">{n}</b>', a, d, c, r] for i, (n, a, d, c, r) in zip(ids, cards)])
+    page("models.html", body)
 
     # ================= limits
     body = head("Caveats", "What could break, and what's next", "The assumptions behind the numbers, the known shortfalls, and how to reproduce.")

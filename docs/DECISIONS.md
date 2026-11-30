@@ -465,3 +465,14 @@ no-identity encoder, D23 protocol, choices on 2023, test once, paired game boots
   3 seeds.
 Sourcing rule: every result is reported with checkpoint tag, script, results JSON and
 RESULTS section. The site carries model cards (Models page).
+
+**D55. S7b (pre-registered): compact, memorization-resistant state.** Home − away
+*differences* only: Elo diff, off/def ypp, SR and ppd diffs, active-QB ypd/SR/sack/INT
+diffs (~11 features). The MLP config is chosen on val from the D37 grid (not fixed), arms as
+in S7. Primary: no-Vegas + compact state vs no-Vegas; claim requires val and test to agree
+and the test CI to exclude 0.
+
+**D56. Throughput (user question).** One GPU per account (a second T4 failed to
+allocate), and the T4 is already saturated by 3 runs. Speedups adopted: (1) fp16 autocast +
+GradScaler on GPUs without bf16 (≈2×); (2) screen-then-confirm: 10-epoch screens, only
+finalists run 30 epochs with 3 seeds; (3) non-JEPA work on parallel CPU sessions.

@@ -444,3 +444,26 @@ goal line (any effect < ~0.5 WP pts), consistent with mixed-strategy equilibrium
 **Lynch (case study only):** ΔWP for a Lynch run up the middle from shotgun is +15.5 / +7.5 /
 +6.1 pts (sign-consistent), but under center (+16.6 / +9.1 / −2.4) and off tackle
 (+2.2 / +2.2 / −4.3) are not. Not a claim.
+
+## R18 — S7 as-of-kickoff team/QB state (D49): primary NOT confirmed; val and test disagree
+
+`scripts/state_ablation.py` → `results/eval/state_ablation.json`. Features MLP (D37
+config), same 1M subsample and seed in every arm, clock features in all arms. 41 state
+features (home/away team Elo + EWM off/def rates + active-QB rates). Elo coverage 100%
+after the D52 fix.
+
+| arm | val 2023 | test 2024–25 | test Δ [95% CI] |
+|---|---|---|---|
+| A no-Vegas | 0.4729 | 0.4835 | — |
+| **B no-Vegas + state** (primary) | **0.5031** | **0.4681** | −0.015 [−0.041, +0.009] vs A |
+| C Vegas | 0.4524 | 0.4462 | — |
+| D Vegas + state | 0.4844 | 0.4596 | +0.013 [−0.002, +0.027] vs D−C |
+| pregame: Elo-diff logistic vs spread logistic (569 games) | — | 0.622 vs 0.599 | spread − Elo −0.024 [−0.040, −0.006] |
+
+- The primary test is not significant, and val shows state features *hurting* (+0.030),
+  so under the protocol this configuration is rejected. Opposite val/test signs mean the
+  result is unstable.
+- Likely mechanism: 41 game-constant, near-unique-per-team-game features let the MLP
+  memorize games (as in R9). Early stopping hit at epoch 4.
+- Elo itself carries real pregame signal: 0.622 vs coin 0.693, ≈75% of the spread's
+  pregame improvement. The D53 gate (Elo has signal) passes.
