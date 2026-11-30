@@ -42,6 +42,9 @@ MARGIN_BINS = np.arange(-40, 41, 1)            # 81 classes, clipped
 YDS_EDGES = torch.tensor([-5, 0, 3, 6, 10, 20])  # 7 yard bins (yards/10 scale below)
 
 
+XTAG = ""
+
+
 def load_seq(seasons, margins, xstate=False):
     parts = [np.load(f"{SEQ}/seq_{s}.npz") for s in seasons]
     d = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in KEYS}
@@ -51,7 +54,7 @@ def load_seq(seasons, margins, xstate=False):
     gid = np.concatenate([p["game_id"] for p in parts])
     d["margin"] = torch.tensor([margins.get(g, 0.0) for g in gid], dtype=torch.float32)
     if xstate:
-        d["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate_{s}.npz")["xstate"] for s in seasons]))
+        d["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate{XTAG}_{s}.npz")["xstate"] for s in seasons]))
     return d, gid, np.concatenate([p["play_id"] for p in parts])
 
 
@@ -157,19 +160,21 @@ def main():
     ap.add_argument("--state", action="store_true", help="D59: per-play clock + Elo/team/QB diffs")
     ap.add_argument("--val_only", action="store_true", help="D59 ladder: no test evaluation here")
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
+    ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     margins = game_margins(list(range(1999, 2026)))
-    global XSIGN
+    global XSIGN, XTAG
+    XTAG = args.xstate_tag
     n_extra = 0
     if args.state:
-        meta = json.load(open(f"{SEQ}/xstate_meta.json"))
+        meta = json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))
         feats = meta["features"]
         keep = [i for i, c in enumerate(feats) if args.state_set == "all" or c.startswith("clock")]
         n_extra = len(keep)

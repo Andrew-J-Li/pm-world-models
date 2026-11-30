@@ -77,7 +77,7 @@ def game_stats(seasons, base=None):
     return pl.concat(out_t), pl.concat(out_q), pl.concat(out_g, how="diagonal_relaxed")
 
 
-def elo_table(sched):
+def elo_table(sched, carry=2 / 3):
     """Pre-game Elo for home and away, all games in date order."""
     g = sched.filter(pl.col("home_score").is_not_null()).sort(["gameday", "game_id"])
     elo, last_season, rows = {}, {}, []
@@ -86,7 +86,7 @@ def elo_table(sched):
             if t not in elo:
                 elo[t] = 1500.0
             if last_season.get(t) is not None and last_season[t] != r["season"]:
-                elo[t] = 1500 + (elo[t] - 1500) * (2 / 3)
+                elo[t] = 1500 + (elo[t] - 1500) * carry  # D62: carry=0 resets to league average
             last_season[t] = r["season"]
         h, a = elo[r["home_team"]], elo[r["away_team"]]
         rows.append((r["game_id"], r["home_team"], h, r["away_team"], a))
@@ -102,7 +102,7 @@ def elo_table(sched):
     return pl.DataFrame(rows, schema=["game_id", "home_team", "elo_home", "away_team", "elo_away"], orient="row")
 
 
-def ewm_team(t, prior):
+def ewm_team(t, prior, carry=SEASON_SHRINK):
     """Pre-game EWM rates for each team (offense rows and defense rows)."""
     keys = ["ypp", "sr", "to", "sack", "expl", "pas"]
     rows = []
@@ -115,10 +115,10 @@ def ewm_team(t, prior):
                 s = st[tm] = {"num": {k: 0.0 for k in keys}, "n": 0.0, "pts": 0.0, "drv": 0.0, "season": r["season"]}
             if s["season"] != r["season"]:
                 for k in keys:
-                    s["num"][k] *= SEASON_SHRINK
-                s["n"] *= SEASON_SHRINK
-                s["pts"] *= SEASON_SHRINK
-                s["drv"] *= SEASON_SHRINK
+                    s["num"][k] *= carry
+                s["n"] *= carry
+                s["pts"] *= carry
+                s["drv"] *= carry
                 s["season"] = r["season"]
             rec = {"game_id": r["game_id"], "team": tm}
             for k in keys:
@@ -135,11 +135,13 @@ def ewm_team(t, prior):
     return off.join(dff, on=["game_id", "team"], how="full", coalesce=True)
 
 
-def ewm_qb(q, prior):
+def ewm_qb(q, prior, reset_each_season=False):
     rows, st = [], {}
     for r in q.sort(["game_date", "game_id"]).iter_rows(named=True):
         pid = r["passer_player_id"]
-        s = st.get(pid) or {"n": 0.0, "y": 0.0, "sr": 0.0, "sack": 0.0, "ints": 0.0}
+        s = st.get(pid) or {"n": 0.0, "y": 0.0, "sr": 0.0, "sack": 0.0, "ints": 0.0, "season": r["season"]}
+        if reset_each_season and s.get("season") != r["season"]:  # D62 variant C: QB restarts at league mean
+            s = {"n": 0.0, "y": 0.0, "sr": 0.0, "sack": 0.0, "ints": 0.0, "season": r["season"]}
         n = s["n"]
         rows.append({"game_id": r["game_id"], "passer_player_id": pid,
                      "qb_ypd": (s["y"] + QB_K * prior["ypd"]) / (n + QB_K),
@@ -147,11 +149,11 @@ def ewm_qb(q, prior):
                      "qb_sack": (s["sack"] + QB_K * prior["sack"]) / (n + QB_K),
                      "qb_int": (s["ints"] + QB_K * prior["int"]) / (n + QB_K),
                      "qb_n": n})
-        st[pid] = {k: DECAY * s[k] + r[k if k != "ints" else "ints"] for k in ("n", "y", "sr", "sack", "ints")}
+        st[pid] = {**{k: DECAY * s[k] + r[k] for k in ("n", "y", "sr", "sack", "ints")}, "season": r["season"]}
     return pl.DataFrame(rows)
 
 
-def build(seasons=range(1999, 2027), base=None, out_dir=None):
+def build(seasons=range(1999, 2027), base=None, out_dir=None, carry=SEASON_SHRINK, qb_reset=False):
     t, q, games = game_stats(list(seasons), base)
     train = t.filter(pl.col("season") <= 2022)
     prior = {k: float(train[k].sum() / train["n"].sum()) for k in ("ypp", "sr", "to", "sack", "expl", "pas")}
@@ -159,12 +161,12 @@ def build(seasons=range(1999, 2027), base=None, out_dir=None):
     qt = q.filter(pl.col("season") <= 2022)
     qprior = {"ypd": float(qt["y"].sum() / qt["n"].sum()), "sr": float(qt["sr"].sum() / qt["n"].sum()),
               "sack": float(qt["sack"].sum() / qt["n"].sum()), "int": float(qt["ints"].sum() / qt["n"].sum())}
-    team = ewm_team(t, prior)
-    elo = elo_table(games)  # from pbp game results (consistent team codes), not schedules
+    team = ewm_team(t, prior, carry)
+    elo = elo_table(games, carry)  # from pbp game results (consistent team codes), not schedules
     elo_long = pl.concat([elo.select(pl.col("game_id"), pl.col("home_team").alias("team"), pl.col("elo_home").alias("elo")),
                           elo.select(pl.col("game_id"), pl.col("away_team").alias("team"), pl.col("elo_away").alias("elo"))])
     team = team.join(elo_long, on=["game_id", "team"], how="left")
-    qbs = ewm_qb(q, qprior)
+    qbs = ewm_qb(q, qprior, qb_reset)
     # previous-game starter per team (most dropbacks), for the pre-first-pass fallback
     starters = (q.sort("n", descending=True).group_by(["game_id", "posteam"], maintain_order=True).first()
                 .sort(["posteam", "game_date"]).with_columns(prev_starter=pl.col("passer_player_id").shift(1).over("posteam"))

@@ -526,3 +526,13 @@ All values are recorded before the game updates them. Standardization constants 
 global (train seasons), not per entity.
 Open option: a "no carryover" variant (hard reset to league mean each season) to measure
 early-season reliance on last year. Not queued pending the user's call.
+
+**D62. Offseason carryover ablation (user request), rung 3 variants, pre-registered.**
+- **A (default):** team Elo/rates carry ⅔ into the new season; QB state follows the player
+  with no reset.
+- **B (`_resetteam`):** team Elo/rates reset to league average each season; QB still
+  follows the player.
+- **C (`_resetall`):** team and QB reset to league average each season.
+- No market-based preseason estimates (win totals, futures) per D58.
+- 3 seeds each, val-only; decided by 3-seed mean val log loss (2023). Also reported: val
+  log loss on weeks 1–4 (where carryover should matter most) and weeks 5+.
