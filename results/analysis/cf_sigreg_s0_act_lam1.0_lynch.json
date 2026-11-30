@@ -1,0 +1,60 @@
+{
+ "ckpt": "sigreg_s0_act_lam1.0",
+ "probe": {
+  "probe_val_ll": 0.4634619653224945,
+  "wd": 1e-05
+ },
+ "validation": {
+  "pred_mse_true_action": 0.0014850158477202058,
+  "pred_mse_shuffled_action": 0.0018767878646031022,
+  "action_mse_reduction_pct": 20.874601364135742,
+  "corr_wp_pred_vs_actual_next": 0.980318227902264,
+  "logloss_wp_of_predicted_next": 0.46832767128944397,
+  "logloss_wp_of_actual_next": 0.4624665677547455,
+  "n_tokens": 47936
+ },
+ "lynch": {
+  "play": "(:26) (Shotgun) 3-R.Wilson pass short right intended for 83-R.Lockette INTERCEPTED by 21-M.Butler at NE -1. 21-M.Butler to NE 2 for 3 yards (83-R.Lockette). PENALTY on NE, Unsportsmanlike Conduct, 1 yard, enforced at NE 2.",
+  "lynch_id": "00-0025399",
+  "lynch_in_vocab": true,
+  "pre_snap_wp_SEA": 0.4885994791984558,
+  "counterfactuals": {
+   "actual: Wilson short pass middle (shotgun)": {
+    "wp_k1": 0.40643584728240967,
+    "wp_k2": 0.42374134063720703,
+    "delta_vs_actual_k1": 0.0,
+    "delta_vs_actual_k2": 0.0
+   },
+   "Lynch run, middle (guard), shotgun": {
+    "wp_k1": 0.5446037650108337,
+    "wp_k2": 0.4994710385799408,
+    "delta_vs_actual_k1": 0.13816791772842407,
+    "delta_vs_actual_k2": 0.07572969794273376
+   },
+   "Lynch run, middle (guard), under center": {
+    "wp_k1": 0.5220139026641846,
+    "wp_k2": 0.48476487398147583,
+    "delta_vs_actual_k1": 0.1155780553817749,
+    "delta_vs_actual_k2": 0.0610235333442688
+   },
+   "Lynch run, off tackle right": {
+    "wp_k1": 0.5226735472679138,
+    "wp_k2": 0.5085616111755371,
+    "delta_vs_actual_k1": 0.11623769998550415,
+    "delta_vs_actual_k2": 0.08482027053833008
+   },
+   "generic run, middle (unknown back)": {
+    "wp_k1": 0.4656098783016205,
+    "wp_k2": 0.4692685902118683,
+    "delta_vs_actual_k1": 0.059174031019210815,
+    "delta_vs_actual_k2": 0.045527249574661255
+   },
+   "QB sneak-style run (Wilson)": {
+    "wp_k1": 0.4919626712799072,
+    "wp_k2": 0.46402618288993835,
+    "delta_vs_actual_k1": 0.08552682399749756,
+    "delta_vs_actual_k2": 0.04028484225273132
+   }
+  }
+ }
+}

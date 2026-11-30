@@ -161,3 +161,71 @@ Paired game-bootstrap 95% CIs vs LightGBM: probe [−0.006, +0.022]; hybrid
 [−0.005, +0.011]. **The latent does not add measurable information beyond the hand
 features on val.** Note that the hybrid's early stopping also uses val, so if anything
 this is optimistic for the hybrid. Test results follow (R7).
+
+## R7 — TEST evaluation (2024–25, run once on frozen checkpoints; D29)
+
+All models are scored on the identical 90,913 plays / 569 games. LightGBM on hand
+features = **0.4481** on this set. Mean ± sd over 3 seeds. CIs are paired
+game-bootstrap 95%. Raw output: `results/eval/wp_test_*.json`.
+
+| Encoder | Linear probe on z | LightGBM + 32 PCs of z | Hybrid significantly better than LightGBM |
+|---|---|---|---|
+| random init (untrained) | 0.4626 | 0.4487 | 0/1 |
+| none (collapsed) | 0.4647 ± 0.0014 | 0.4492 ± 0.0011 | 0/3 |
+| EMA m=0.996 | 0.4601 ± 0.0026 | 0.4525 ± 0.0008 | 0/3 |
+| SIGReg λ=1 | **0.4590 ± 0.0011** | 0.4475 ± 0.0008 | 0/3 |
+| VICReg λ=0.1 | 0.4617 ± 0.0053 | **0.4467 ± 0.0011** | 1/3 (s1: Δ −0.0025 [−0.0047, −0.0003]) |
+
+Test findings:
+1. **Hand-feature LightGBM wins.** Every linear probe on z is significantly worse than
+   LightGBM (all CIs exclude 0, Δ ≈ +0.009 to +0.018).
+2. **Pretraining helps the representation on held-out seasons.** Probe ordering:
+   SIGReg < EMA < VICReg < random init < none. Collapse (`none`) is again worst, below
+   an untrained encoder. On test, SIGReg is both best and most stable, unlike val,
+   where EMA was the most stable. The method ranking isn't robust across splits; the
+   none-vs-regularized gap is.
+3. **Does z add information beyond the features? Essentially no.** Adding SIGReg or
+   VICReg PCs to LightGBM gives Δ ≈ −0.0006 / −0.0014 (significant in 1 of 6 runs).
+   Adding EMA PCs *hurts* (+0.0044), plausibly because EMA's latent is low-variance
+   and anisotropic (top singular direction 13% vs ~6% for VICReg), so its top PCs are
+   noisy features for trees. **Isotropic latents (SIGReg/VICReg) combine better with
+   downstream models**, a small but consistent pattern.
+4. Calibration of the probes is fine (ECE ≈ 0.02); the gap is sharpness, not bias.
+
+## R8 — Action-conditioned counterfactuals: validation and the Lynch case
+
+`scripts/counterfactual.py`. Outputs in `results/analysis/cf_*_lynch.json`.
+
+**Validation on 2023 (47,936 plays):**
+
+| Model | Prediction error, true vs shuffled action | corr(WP of predicted next state, WP of actual next state) | log loss, WP(predicted next) vs WP(actual next) |
+|---|---|---|---|
+| EMA + action | −15.7% | 0.961 | 0.4688 vs 0.4617 |
+| SIGReg + action | −20.9% | 0.980 | 0.4683 vs 0.4625 |
+
+Both models use the play call (error drops 16–21% vs a shuffled action), and their
+predicted next states track the real ones closely (r ≈ 0.96–0.98).
+
+**Super Bowl XLIX, 2nd-and-goal at the NE 1, 0:26 left** (actual: Wilson pass,
+intercepted). Δ WP for SEA vs the actual pass call, one play ahead (k=1):
+
+| Counterfactual | EMA + action | SIGReg + action |
+|---|---|---|
+| Lynch run, middle, shotgun | **−0.31** | **+0.14** |
+| Lynch run, middle, under center | −0.13 | +0.12 |
+| Lynch run, off tackle right | −0.09 | +0.12 |
+
+**The two models disagree in sign.** Both pass the same validation, and they are tied
+on WP-probe quality. So the counterfactual is **not identified by this data/model
+class**: the conclusion depends on arbitrary modeling choices. Reasons:
+(a) a single, extreme, out-of-distribution state (Super Bowl, 1-yard line, 26 s);
+(b) the deterministic predictor outputs E[z] for a bimodal outcome (TD vs INT/stop),
+and WP(E[z]) is not E[WP]; (c) play-call confounding (D-section caveats).
+**Honest takeaway for the talk: a JEPA world model that validates well on average can
+still give contradictory answers to the specific counterfactual you care about.** A
+claim like "they should have run it" needs agreement across seeds and methods (and
+ideally a stochastic predictor), which we do not have.
+
+Also noted: the "actual" action was encoded as *pass short middle*, but the play was
+*short right*. This is a minor encoding error. Location has a small effect on k=1
+predictions, and it doesn't change the sign disagreement.

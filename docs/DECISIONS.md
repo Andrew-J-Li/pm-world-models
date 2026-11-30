@@ -197,3 +197,14 @@ Approximate total Azure cost of this work: VM ~6 h × ~$0.35/h + cross-region re
 
 **D32. Kalshi game set:** 49 in-window games (weeks 2–4 complete + week 5 TNF). The
 tuning/test split stays as D7: weeks 2–3 (32 games) / weeks 4–5 (17 games).
+
+**D33. Test results are reported as run, including negatives.** LightGBM on hand
+features beats every JEPA probe. Hybrid gains are ≈ 0. The Lynch counterfactual
+flips sign between two equally valid models. Nothing was re-tuned after seeing test
+numbers. The counterfactual analysis is reported as an identifiability failure
+rather than as a recommendation.
+
+**D34. Not done (time):** 4th-down policy, player value, rollout consistency, and
+the Kalshi backtest. The cut order (D17) was followed. The counterfactual
+instability (R8) argues for a stochastic predictor and multi-seed agreement before
+running the 4th-down analysis, so doing it now would not have been principled anyway.
