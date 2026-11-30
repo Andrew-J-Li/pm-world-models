@@ -113,7 +113,9 @@ def main():
         J = {}
         for k in st:
             ids, z = frames[k]
-            j = st[k].join(ids, on=["game_id", "play_id"], how="inner")
+            # nflverse play_id is Float64; sequence play ids are ints
+            j = st[k].with_columns(pl.col("play_id").cast(pl.Int64)).join(
+                ids, on=["game_id", "play_id"], how="inner")
             J[k] = (j, z[j["zi"].to_numpy()])
         # PCA on train z (subsample) for the hybrid model
         jtr, ztr = J["train"]

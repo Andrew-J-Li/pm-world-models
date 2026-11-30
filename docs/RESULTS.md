@@ -128,3 +128,24 @@ Findings:
    more of the unpredictable play-level detail.
 5. The probe weight decay kept landing at the grid edge (1e-5). The final evals use
    {0, 1e-6, …, 1e-3}.
+
+## R5 — Phase B: context / horizon / action ablations (EMA m=0.996, seed 0, val)
+
+| Variant | WP probe val LL | RankMe | per-dim std | R² next-play yds |
+|---|---|---|---|---|
+| base (multi-horizon k∈{1..32}, players) | 0.4629 | 77 | 0.066 | 0.049 |
+| **next play only (k=1)** | **0.4664** | 83 | 0.085 | **0.069** |
+| no player identity | 0.4626 | 73 | 0.067 | 0.050 |
+| + action-conditioned predictor | 0.4613 | 36 | 0.187 | 0.045 |
+| SIGReg λ=1 + action (exploratory, D30) | 0.4627 | 32 | 0.923 | 0.031 |
+
+Seed noise reference (A2): EMA sd ≈ 0.0008.
+- **Horizon matters:** next-play-only targets hurt WP by +0.0035 (~4 seed sd) and
+  *raise* next-play-yards R² (0.049 → 0.069). With only k=1 to predict, the latent
+  keeps more play-level detail and less game-level trajectory. This supports D15.
+- **Player identity: no measurable effect** through a linear probe (Δ −0.0003, within
+  noise). Team embeddings plus game state carry what the probe can use. Players may
+  still matter for the action counterfactuals (ball-carrier identity).
+- **Action conditioning:** slightly better encoder (−0.0016, ~2 sd, single seed). The
+  predictor gets the true play call, so the encoder doesn't have to encode a
+  play-call distribution. It is weak evidence; I'd want seeds before claiming it.
