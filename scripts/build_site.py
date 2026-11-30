@@ -106,12 +106,15 @@ def hrows(rows, ref, cap):
 
 
 def heat(v, lo, hi):
-    """Sequential light->blue colour for v in [lo, hi]."""
+    """Heat-map colour for v in [lo, hi]."""
     if v is None:
         return "#eceff3"
     t = max(0.0, min(1.0, (v - lo) / (hi - lo)))
-    c0, c1 = (238, 242, 253), (31, 58, 160)
-    return "#%02x%02x%02x" % tuple(round(a + (b - a) * t) for a, b in zip(c0, c1))
+    # heat-map scale (ColorBrewer YlOrRd): pale yellow -> orange -> red -> dark red
+    stops = [(255, 255, 204), (254, 217, 118), (253, 141, 60), (227, 26, 28), (128, 0, 38)]
+    k = min(int(t * (len(stops) - 1)), len(stops) - 2)
+    f = t * (len(stops) - 1) - k
+    return "#%02x%02x%02x" % tuple(round(a + (b - a) * f) for a, b in zip(stops[k], stops[k + 1]))
 
 
 def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"):
@@ -144,7 +147,9 @@ def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"
                 col = "#fff" if (v - lo) / (hi - lo) > .55 else "#16181d"
                 g.append(f'<text x="{(x0 + x1)/2:.1f}" y="{y + row_h/2 + 4}" text-anchor="middle" style="fill:{col};font-size:11px">{txt}</text>')
     g.append("</svg>")
-    return '<div class="chart" style="padding:10px">' + "".join(g) + "</div>"
+    leg = "".join(f'<span style="display:inline-block;width:18px;height:10px;background:{heat(lo + (hi - lo) * q / 9, lo, hi)}"></span>' for q in range(10))
+    legend = f'<div class="muted" style="font-size:12px;margin-top:6px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">{lo:.2f} {leg} {hi:.2f}</div>'
+    return '<div class="chart" style="padding:10px">' + "".join(g) + legend + "</div>"
 
 
 def main():
@@ -367,11 +372,16 @@ def main():
         src2 = rp2.get("aligned_on_play_end") or rp2["by_length"]
         ser2 = [{"name": f"{k} (n={v[0]['n']})", "color": cols2[k], "pts": [[r["lag"], round(r["mean"], 3)] for r in v if r["mean"] is not None], "dots": False}
                 for k, v in src2.items() if k in cols2]
-        body = body.replace('<h3>Original 5–300 s view (not censored)</h3>', """<h3>When does the score itself happen? Aligning on the end of the play</h3>
+        body = body.replace('<h3>Original 5–300 s view (not censored)</h3>', """<h3>By touchdown length, timed from the snap</h3>
+<figure><div class="chart" id="irlen_snap"></div><figcaption>Mean move of the mid toward the scorer, timed from the touchdown play's <b>snap</b> (nflverse <code>time_of_day</code>), by touchdown length, cut off before the earliest next snap. Every group starts moving 4–6 s after the snap; the next chart shows why. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>by_length</code>).</figcaption></figure>
+<h3>By touchdown length, timed from the score (end of the play)</h3>
 <p>The nflverse <code>time_of_day</code> is the <b>snap</b>. The touchdown happens when the play ends, and nflverse records that too (<code>end_clock_time</code>). Touchdown plays last a median of <b>""" + f"{rp2['aligned_on_play_end' if 'aligned_on_play_end' in rp2 else 'by_length'] and rp2.get('play_duration_s', {}).get('median', 0):.1f}" + """ s</b> from snap to whistle, about 4 s even for a 1-yard plunge (it matches the game clock the play used: median 5 s, whole seconds). That is why the curve above starts moving 4–6 s after the snap.</p>
 <p><b>Measured from the score, the market reacts within about a second.</b> About half the move is priced 2–3 s after the touchdown and ~70% by 4 s. Long touchdowns start repricing <i>before</i> the score, as the runner breaks free. Short ones move less (about 3¢) because a first-and-goal was already mostly priced in.</p>
 <figure><div class="chart" id="irlen"></div><figcaption>Mean move of the mid toward the scorer, aligned on the end of the touchdown play (0 = the score), relative to 5 s before the play ended, by touchdown length. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>aligned_on_play_end</code>, R26).</figcaption></figure>
 <h3>Original 5–300 s view (not censored)</h3>""", 1)
+        ser_snap = [{"name": f"{k} (n={v[0]['n']})", "color": cols2[k], "pts": [[r["lag"], round(r["mean"], 3)] for r in v if r["lag"] < cut2 and r["mean"] is not None], "dots": False}
+                    for k, v in rp2["by_length"].items() if k in cols2]
+        script_f += f"lineChart(document.getElementById('irlen_snap'),{json.dumps(ser_snap)},{{xlabel:'seconds after the snap of the touchdown play',ylabel:'¢',xticks:{json.dumps(list(range(-30, cut2, 5)))},xfmt:v=>(v>0?'+':'')+v}});"
         script_f += f"lineChart(document.getElementById('irlen'),{json.dumps(ser2)},{{xlabel:'seconds after the score (end of the touchdown play)',ylabel:'¢',xticks:{json.dumps(list(range(-15, 31, 5)))},xfmt:v=>(v>0?'+':'')+v}});"
     # ---- team / QB state (D49, D61, D62; ladder R24)
     lad = {}
@@ -664,7 +674,7 @@ def main():
         strips = [("real outcomes", emp)] + [(names.get(k, k), bins10(it[k]["field_sweep"])) for k in enc]
         body += "<h2>Where is the ball worth more?</h2><p>Real 1st-and-10 snaps (quarters 1–3, score within 7). The ball is moved to every yard line in the current play only, and the model's win probability for the offense is read off. The top strip is what actually happened in 2023.</p>"
         body += field_svg(strips, 0.35, 0.75)
-        body += "<p class=\"muted\">Offense drives left to right. Darker means higher home-offense win probability.</p>"
+        body += "<p class=\"muted\">Offense drives left to right. Yellow → red → dark red = higher home-offense win probability (scale under each field).</p>"
         for k in enc:
             dg = it[k]["drive_grid"]
             strips = []
