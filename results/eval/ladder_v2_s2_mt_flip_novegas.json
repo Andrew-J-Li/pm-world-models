@@ -1,0 +1,39 @@
+{
+ "tag": "v2_s2_mt_flip_novegas",
+ "args": {
+  "seed": 2,
+  "smoke": false,
+  "max_epochs": 30,
+  "multitask": true,
+  "flip": true,
+  "no_vegas": true,
+  "init_jepa": "",
+  "state": false,
+  "val_only": true,
+  "state_set": "all",
+  "xstate_tag": ""
+ },
+ "train_log": [
+  {
+   "epoch": 1,
+   "val_ll": 0.4892631471157074,
+   "t": 48.5473952293396
+  },
+  {
+   "epoch": 2,
+   "val_ll": 0.500153660774231,
+   "t": 97.14140224456787
+  },
+  {
+   "epoch": 3,
+   "val_ll": 0.4903515577316284,
+   "t": 146.79670310020447
+  },
+  {
+   "epoch": 4,
+   "val_ll": 0.4961981773376465,
+   "t": 197.77542734146118
+  }
+ ],
+ "best_val_ll": 0.4892631471157074
+}

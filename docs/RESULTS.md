@@ -570,3 +570,23 @@ can't be judged yet.
 
 The interpretability run failed on an int8 label dtype; fixed in `scripts/interpret.py`,
 rerun in round 8.
+
+**R21 update — round 7 (first pass, constant LR, patience 3; val 2023):**
+
+| arm | seeds | mean |
+|---|---|---|
+| rung 1: S5 v2, no market, no state | 0.4754 / 0.4756 / 0.4893* | 0.4801 |
+| rung 2: + clock | 0.4770 / 0.4779 / 0.4870* | 0.4806 |
+| rung 3 A: + state, ⅔ offseason carryover | 0.4691 / 0.4685 / 0.4716 | **0.4697** |
+| rung 3 B: team state reset to league average | 0.4738 / 0.4796 / 0.4810 | 0.4781 |
+| rung 3 C: team + QB reset | 0.4785 / 0.4867 / 0.4851 | 0.4834 |
+
+\*Stopped at epoch 4.
+
+- **Clock adds nothing** (consistent with R12).
+- **Current state helps:** A beats rung 1 by ~0.010 on seeds 0–1, and seed 2's baseline
+  is unreliable.
+- **Offseason carryover beats resetting** on 3/3 seeds. A < B < C: carrying team and QB
+  estimates across the offseason is worth about 0.008–0.014. Resetting the QB too makes it worse.
+
+Because of the early-stopping fragility, ladder decisions wait for the D65 re-run (round 9).
