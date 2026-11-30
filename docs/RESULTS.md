@@ -467,3 +467,26 @@ after the D52 fix.
   memorize games (as in R9). Early stopping hit at epoch 4.
 - Elo itself carries real pregame signal: 0.622 vs coin 0.693, ≈75% of the spread's
   pregame improvement. The D53 gate (Elo has signal) passes.
+
+## R19 — Round 3: S5 v2, S0b, fingerprint probe
+
+**S5 v2** (no IDs, multi-task win + margin + next play, home/away flip; *with* Vegas, so
+secondary under D58). `results/eval/v2_s{0,1,2}_mt_flip.json` (`scripts/train_sup2.py`).
+Test: 0.4510 / 0.4524 / 0.4484 (mean 0.4506 ± 0.002) vs features MLP 0.4473. CIs
+[−0.003, +0.010], [−0.006, +0.018], [−0.004, +0.006]: **tied on 3/3 seeds**, the first deep
+model to match the hand features on every seed. Val 0.4562 / 0.4560 / 0.4552.
+
+**S0b** (supervised transformer, no IDs, with Vegas): test 0.4525 / 0.4584 / 0.4543 (mean
+0.4551), worse than the MLP on 3/3 seeds (CIs [0.000, +0.011], [+0.004, +0.019],
+[+0.001, +0.013]). `results/eval/sup_s*_noplay_noteam.json`.
+
+**Fingerprint probe** (linear 32-way probe z → offense team, 2023 held-out half, chance
+0.031). `results/eval/fingerprint_probe.json`: raw state 0.038 (no-Vegas raw 0.022); JEPA
+EMA with IDs 0.073; no-ID EMA 0.061; no-ID SIGReg 0.041; EMA 2013–2022 (has IDs) 0.092.
+D47 criterion (no-ID z ≥ 2× the raw-state control): **not met** (1.6×, 1.1×). Implicit
+fingerprinting is weak.
+
+**Failed:** the S5 arms "+JEPA init" and "+no-Vegas" produced no output in round 3 (cause
+unknown: no error captured by the old filter). The no-Vegas configuration is re-run as
+ladder rung 1 in round 7 with per-run logs. The with-Vegas JEPA-init arm is dropped
+(secondary under D58); no-market init is ladder rung 4 (round 6).
