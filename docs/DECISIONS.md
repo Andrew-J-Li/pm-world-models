@@ -304,3 +304,29 @@ team). It is relabeled "draft & player moves" in reports.
   (4) 4,096 correlated tokens per step.
 - **Follow-up (queued after round 2):** `--sigreg_ref` uses the exact reference form,
   λ ∈ {0.02, 0.05, 0.1}, seed 0, same protocol, val selection, test once.
+
+**D45. Process upgrades adopted from the teammate's Microstructure JEPA study.**
+- **A. Fundamentals before models (Kalshi):**
+  - (i) Impulse response of the moneyline mid (home-team yes) around scoring plays:
+    Δmid from t−5 s to t+k s for k ∈ {−60, −30, −10, 0, 5, 10, 20, 30, 60, 120, 300} s,
+    signed by scoring team. Negative k is a placebo (it should be flat if the clocks
+    align).
+  - (ii) Market calibration curve and log loss of the mid on in-game states.
+  - (iii) The cost wall: fee 7p(1−p) + half-spread vs the distribution of
+    |model − mid|.
+- **B. Clock validation:** estimate the nflverse `time_of_day` ↔ Kalshi offset as the
+  lag maximizing |Δmid| around touchdowns. The backtest's latency grid is valid only
+  if the median offset is within ±10 s; otherwise the misalignment is reported and
+  the grid is shifted by it.
+- **C. Three bars:** every representation result is shown against handcrafted,
+  random-init and supervised-transformer (S0) baselines.
+- **D. Written predictions.** S1 (identity drift):
+  - *Confirmed if* removing team/player embeddings OR training on 2013–2022
+    shrinks the val→test gap of the grid-MLP readout (SIGReg: val 0.4530 → test
+    0.4656) by ≥ 50% without worsening test.
+  - *Refuted if* the gap is unchanged (±25%).
+  - S0: *transformer beats features MLP* only if the test CI excludes 0 in its
+    favor.
+- **E. Execution realism:** cap the per-signal size at the displayed size at the touch;
+  report per-week PnL and game-clustered standard errors; report results with and
+  without fees.
