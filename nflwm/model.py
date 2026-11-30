@@ -26,9 +26,16 @@ class PlayEncoder(nn.Module):
     """Causal transformer: token t = state_t + outcome/players of play t-1 + teams."""
 
     def __init__(self, n_players, n_teams, d=256, layers=4, heads=4, max_len=224,
-                 use_players=True, dropout=0.1, use_teams=True):
+                 use_players=True, dropout=0.1, use_teams=True, no_vegas=False):
         super().__init__()
         self.use_players, self.use_teams = use_players, use_teams
+        # D58: no market information. Spread/total columns are zeroed inside the encoder,
+        # so every script that loads a no-Vegas checkpoint feeds it exactly its training inputs
+        keep = torch.ones(len(STATE_COLS))
+        if no_vegas:
+            keep[STATE_COLS.index("spread_line")] = 0
+            keep[STATE_COLS.index("total_line")] = 0
+        self.register_buffer("state_keep", keep, persistent=False)  # old checkpoints load unchanged
         self.state = nn.Linear(len(STATE_COLS), d)
         self.prev_num = nn.Linear(7, d)
         self.e_type = nn.Embedding(len(PLAY_TYPE_VOCAB), d)
@@ -51,7 +58,7 @@ class PlayEncoder(nn.Module):
                         m.weight[m.padding_idx].zero_()
 
     def forward(self, b):
-        x = (self.state(b["state"]) + self.prev_num(b["prev_num"])
+        x = (self.state(b["state"] * self.state_keep) + self.prev_num(b["prev_num"])
              + self.e_type(b["prev_cat"][..., 0]) + self.e_gap(b["prev_cat"][..., 1])
              + self.e_loc(b["prev_cat"][..., 2]) + self.e_len(b["prev_cat"][..., 3]))
         if self.use_teams:  # S1 ablation: identity shortcut on/off
@@ -182,13 +189,13 @@ def rep_metrics(z):
 class JEPA(nn.Module):
     def __init__(self, n_players, n_teams, reg="sigreg", d=256, layers=4, heads=4,
                  action=False, use_players=True, ema=0.996, lam=1.0, horizons=None,
-                 use_teams=True, mdn=0, sigreg_ref=False):
+                 use_teams=True, mdn=0, sigreg_ref=False, no_vegas=False):
         super().__init__()
         self.reg, self.ema_m, self.lam = reg, ema, lam
         # subset of HORIZONS used as training targets (ablation: [1] = next play only)
         self.k_choices = torch.tensor([HORIZONS.index(k) for k in (horizons or HORIZONS)])
         self.enc = PlayEncoder(n_players, n_teams, d, layers, heads, use_players=use_players,
-                               use_teams=use_teams)
+                               use_teams=use_teams, no_vegas=no_vegas)
         self.mdn = mdn
         self.sigreg_ref = sigreg_ref  # D44: LeJEPA reference form
         self.pred = MDNPredictor(n_players, d, action=action, K=mdn) if mdn else Predictor(n_players, d, action=action)

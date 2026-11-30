@@ -115,7 +115,7 @@ def main():
         model = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"],
                          d=cfg["d"], layers=cfg["layers"], action=cfg["action"],
                          use_players=not cfg["no_players"],
-                         use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0)).to(dev)
+                         use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False)).to(dev)
         model.load_state_dict(torch.load(f"{ROOT}/results/jepa/{tag}.pt", map_location=dev))
         model.eval()
         J = {}
@@ -130,7 +130,8 @@ def main():
         sub = rng.choice(len(J["train"][0]), min(1_000_000, len(J["train"][0])), replace=False)
         y = {k: J[k][0]["label"].to_numpy() for k in SPL}
         Xz = {k: J[k][1] for k in SPL}
-        Xf = {k: J[k][0].select(F.FEATURES).to_numpy().astype(np.float64) for k in SPL}
+        fcols = F.FEATURES_NOVEGAS if os.environ.get("NO_MARKET") == "1" else F.FEATURES  # D58
+        Xf = {k: J[k][0].select(fcols).to_numpy().astype(np.float64) for k in SPL}
         res = {}
         if feat_cache is None:  # features don't depend on the checkpoint; identical rows
             pf, vf, ef, cf = tuned(Xf["train"][sub], y["train"][sub], Xf["val"], y["val"])

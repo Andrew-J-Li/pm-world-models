@@ -482,3 +482,19 @@ GradScaler on GPUs without bf16. SIGReg, VICReg and the prediction loss are comp
 fp32. Replications of earlier fp32 runs (A1 seeds) use `NO_AMP=1` so precision isn't a
 confound. fp16 is used for new 10-epoch screens; finalists are re-run under the same
 precision as their comparators.
+
+**D58. No market information until the end (user decision).** No Vegas spread/total
+and no Kalshi prices in any model during development. Market information is added only
+as a final stage and benchmark.
+- **Primary baseline:** features MLP on `F.FEATURES_NOVEGAS` (16 non-market features +
+  2 clock features): test 0.4835, val 0.4729 (R18 arm A). External reference: nflfastR
+  spread-free WP (0.4841).
+- **All earlier JEPA/transformer results** used spread/total inside tokens. They are
+  reclassified as "with market info" and are no longer primary.
+- **Implementation:** `PlayEncoder(no_vegas=True)` zeroes spread/total inside the encoder
+  (non-persistent buffer). Every loader reads `no_vegas` from the checkpoint's saved
+  args. `mlp_probe.py NO_MARKET=1` compares against the no-Vegas features MLP.
+- **Re-based program (round 5):** no-ID + no-Vegas JEPA (EMA, SIGReg) × 3 seeds is the
+  new base, plus its readouts. A1/A2/A4–A7 and S7b follow on that base. Round-4
+  interpretability is re-run on the no-market encoder. Round 3's with-Vegas S5 arms are
+  secondary; its no-Vegas arm is primary.

@@ -57,7 +57,7 @@ def load_model():
     assert cfg["action"], "counterfactuals need an --action checkpoint"
     m = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"], d=cfg["d"],
                  layers=cfg["layers"], action=True, use_players=not cfg["no_players"],
-                 use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0)).to(dev)
+                 use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False)).to(dev)
     m.load_state_dict(torch.load(f"{ROOT}/results/jepa/{CKPT}.pt", map_location=dev))
     return m.eval(), vocab
 

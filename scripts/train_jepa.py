@@ -129,6 +129,7 @@ def main():
     ap.add_argument("--ema", type=float, default=0.996)
     ap.add_argument("--horizons", default="", help="comma list, e.g. 1 (default: all)")
     ap.add_argument("--no_teams", action="store_true")
+    ap.add_argument("--no_vegas", action="store_true", help="D58: zero spread/total inputs")
     ap.add_argument("--sigreg_ref", action="store_true", help="LeJEPA reference SIGReg form (D44)")
     ap.add_argument("--mdn", type=int, default=0, help="K>0: mixture-density predictor (S2)")
     ap.add_argument("--train_from", type=int, default=0, help="first train season (S1 recency)")
@@ -138,7 +139,7 @@ def main():
     ap.add_argument("--tag", default=None)
     ap.add_argument("--max_games", type=int, default=0, help="smoke tests only")
     args = ap.parse_args(shlex.split(os.environ.get("JEPA_ARGS", "")))
-    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
+    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}{'_novegas' if args.no_vegas else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
     out_dir = f"{ROOT}/results/jepa"
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -162,7 +163,7 @@ def main():
                      use_players=not args.no_players, lam=args.lam, ema=args.ema,
                      horizons=[int(x) for x in args.horizons.split(',')] if args.horizons else None,
                      use_teams=not args.no_teams, mdn=args.mdn,
-                     sigreg_ref=args.sigreg_ref).to(dev)
+                     sigreg_ref=args.sigreg_ref, no_vegas=args.no_vegas).to(dev)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr,
                             weight_decay=0.05)
     n = len(tr["mask"])

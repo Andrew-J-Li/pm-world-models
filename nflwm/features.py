@@ -48,6 +48,9 @@ def load_pbp(seasons, base=DRIVE_DIR, columns=None):
 
 
 CLOCK_FEATURES = ["clock_stopped", "clock_stopped_late"]
+# D58: the no-market feature set (primary from now on): no spread/total/interaction, + clock
+VEGAS_FEATURES = ["spread_line", "total_line", "spread_x_time_frac"]
+FEATURES_NOVEGAS = [f for f in FEATURES if f not in VEGAS_FEATURES] + CLOCK_FEATURES
 
 
 def add_clock_features(pbp: pl.DataFrame) -> pl.DataFrame:
