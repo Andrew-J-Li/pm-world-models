@@ -303,6 +303,19 @@ def main():
 <p><b>Reading it.</b> The placebo is flat: nothing moves before the nflverse timestamp, which marks the snap. The market reprices over the next 5–20 s as the play happens and resolves. About {ir['10']['mean_cents']/ir['30']['mean_cents']:.0%} of the touchdown move is in by +10 s and essentially all of it by +20 s. A trader working from public play-by-play, seconds behind, can't win on speed; any edge has to come from the market mispricing the probability itself. Field goals move about {fund['impulse_response']['FG']['20']['mean_cents']:.1f}¢ with the same shape. Holding to settlement costs one side: a 0.5¢ half-spread plus a 1–2¢ fee.</p>
 <p>Market calibration on {fund['market_calibration']['n_states']:,} in-game states: log loss {fund['market_calibration']['log_loss']:.4f}, ECE {fund['market_calibration']['ece']:.3f}. <b>Caveat:</b> that is {fund['market_calibration']['n_games']} games, and every state in a game shares one outcome, so a handful of upsets can produce this apparent overconfidence. It is not evidence of mispricing until it has a game-bootstrap CI and a same-states comparison with a model (Kalshi page).</p>"""
         script_f = f"lineChart(document.getElementById('ir'),[{{name:'TD',color:'accent',pts:{json.dumps(pts)}}}],{{xlabel:'seconds after the play timestamp',ylabel:'¢'}});"
+        rp = jl(f"{R}/eval/kalshi_reprice_1s.json")
+        if rp:  # D66: 1-second curve, cut off before the earliest next snap so no later play can contaminate it
+            cut = int(rp["gap_s"]["min"])
+            cv = [c for c in rp["curve"] if c["lag"] < cut]
+            mean = [[c["lag"], round(c["all_mean"], 3)] for c in cv]
+            lo = [[c["lag"], round(c["all_mean"] - 1.96 * c["all_se"], 3)] for c in cv]
+            hi = [[c["lag"], round(c["all_mean"] + 1.96 * c["all_se"], 3)] for c in cv]
+            g = rp["gap_s"]
+            body = body.replace('<figure><div class="chart" id="ir"></div>', f"""<p><b>1-second resolution, no contamination from the next play.</b> {rp['n_td']} touchdowns in {rp['games']} games. The next snap after a touchdown (the extra point or 2-point try, after skipping timeout rows whose timestamps are logged out of order) comes <b>{g['min']:.0f}–{g['p90']:.0f} s later</b> (minimum {g['min']:.0f} s, median {g['median']:.0f} s). The chart stops at +{cut - 1} s, so every point is before any later play. Just before the try snaps, the mid has moved <b>{rp['pre_next_play_move_cents']['mean']:+.1f}¢</b> (±{1.96*rp['pre_next_play_move_cents']['se']:.1f}).</p>
+<figure><div class="chart" id="ir1s"></div><figcaption>Mean move of the moneyline mid toward the scoring team after a touchdown, in cents, every second, relative to 5 s before the touchdown's nflverse timestamp, with a 95% band (±1.96 SE). Negative seconds are the placebo. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>scripts/kalshi_reprice.py</code>, D66).</figcaption></figure>
+<h3>Original 5–300 s view (not censored)</h3><figure><div class="chart" id="ir"></div>""", 1)
+            script_f += (f"lineChart(document.getElementById('ir1s'),[{{name:'mean',color:'accent',pts:{json.dumps(mean)}}},"
+                         f"{{name:'95% low',color:'c4',pts:{json.dumps(lo)}}},{{name:'95% high',color:'c4',pts:{json.dumps(hi)}}}],{{xlabel:'seconds after the touchdown timestamp',ylabel:'¢'}});")
     else:
         body += pending("Running (D45-A): impulse response of the moneyline around touchdowns and field goals with a negative-lag placebo, market calibration, and the cost wall (fee + half-spread by price).")
         script_f = ""

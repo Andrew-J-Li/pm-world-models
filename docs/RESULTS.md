@@ -623,3 +623,28 @@ test numbers are representation diagnostics and are not used for any ladder deci
 vs rung 3's 0.4697. No benefit from JEPA initialisation. Pending the D65 re-run.
 
 New EMA s1 (rerun alone): linear probe 0.4731, RankMe 53.8; its checkpoint is backed up to Azure.
+
+## R23 — Touchdown repricing at 1 s, uncontaminated (D66)
+
+`results/eval/kalshi_reprice_1s.json`. 240 TDs in 48 tape games (226 with quotes at every lag).
+
+**Gap from a TD to the next snap:** minimum 34 s, median 48 s, 90th pct 74 s; 0% under 30 s.
+The next play is the extra point (216) or a 2-point try (21). So **every value up to +33 s
+is before any later play**, and the censored and uncensored curves are identical there.
+
+**Mean move toward the scorer, relative to t−5 s:**
+
+| seconds | move |
+|---|---|
+| −10, 0 (placebo) | −0.03¢, −0.01¢ |
+| +5 | +0.85¢ |
+| +10 | +4.55¢ |
+| +15 | +5.52¢ |
+| +20 | +5.77¢ |
+| +30 | +5.94¢ |
+
+1 s before the try snaps: **+6.0¢ ± 0.8**. The original +30 s ≈ 6¢ claim stands.
+
+Beyond about 45 s the censored sample shrinks to TDs with long gaps (e.g. reviews), so
+those values (+8–11¢) are selection-biased and not shown. The old 5-second table's
++30 value was not contaminated.

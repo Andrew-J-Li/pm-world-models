@@ -577,3 +577,10 @@ every ladder arm with cosine LR decay over 30 epochs and patience 8, identically
 arms, 3 seeds, val only (tags `*_cos`, `scripts/colab_round9.ps1`). Ladder decisions are
 taken from the `_cos` runs. The round 6/7 numbers stay in R21 as the first pass; the
 carryover conclusion is reported from both passes. No test data is touched.
+
+**D66. Touchdown repricing at 1 s, checked for contamination from the next play.** Reviewer
+question: could the +30 s value include the try's or kickoff's price move? Script:
+`scripts/kalshi_reprice.py`. It finds each TD's next snap, skipping timeout rows (in 2026
+pbp they carry stale timestamps ~50 s earlier, so 4% of consecutive plays look like they
+went backwards in time). A TD contributes at lag L only if L < its gap to the next snap.
+The site chart stops before the shortest gap.
