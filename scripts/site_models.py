@@ -226,21 +226,27 @@ def build(ctx):
             ("s5_state", "S5 v2 transformer · + team/QB state, ⅔ carryover", "_state", "Ladder rung 3A: the current best no-market model on validation (SOTA candidate)."),
             ("s5_state_resetteam", "S5 v2 transformer · team state reset each season", "_state_resetteam", "Carryover variant B (D62)."),
             ("s5_state_resetall", "S5 v2 transformer · team + QB state reset each season", "_state_resetall", "Carryover variant C (D62)."),
-            ("s5_jepa_init", "S5 v2 transformer · rung 3A initialised from the no-market EMA JEPA", "_init_state", "Ladder rung 4 (not adopted: ties rung 3A).")]
+            ("s5_jepa_init", "S5 v2 transformer · rung 3A initialised from the no-market EMA JEPA", "_init_state", "Ladder rung 4 (not adopted: ties rung 3A)."),
+            ("h_win0", "Window MLP k=0 · this play only (rung-3A inputs)", "_state_win0", "History ablation (D67): no access to earlier tokens."),
+            ("h_win1", "Window MLP k=1 · + previous token (rung-3A inputs)", "_state_win1", "History ablation (D67)."),
+            ("h_win4", "Window MLP k=4 · + last 4 tokens (rung-3A inputs)", "_state_win4", "History ablation (D67)."),
+            ("h_win16", "Window MLP k=16 · + last 16 tokens (rung-3A inputs)", "_state_win16", "History ablation (D67)."),
+            ("h_gru", "GRU · 2 layers over the game (rung-3A inputs)", "_state_gru", "History ablation (D67): recurrent instead of attention.")]
     for cid, name, arm, summ in arms:
         runs = [jl(f"{R}/eval/ladder_v2_s{i}_mt_flip_novegas{arm}_cos.json") for i in range(3)]
         runs = [r for r in runs if r]
         if not runs:
             continue
         inp = "Play-token sequence, spread/total zeroed (D58)"
-        if "state" in arm:
+        if "state" in arm or arm.startswith("_state_"):
             inp += "; + per-play current team/QB state: Elo difference, 8 team-rate differences, 4 QB differences, QB-known flag, clock features"
             inp += {"_state": " (⅔ offseason carryover)", "_state_resetteam": " (team ratings reset to league average each season)",
                     "_state_resetall": " (team and QB reset each season)", "_init_state": " (⅔ carryover)"}.get(arm, "")
         elif arm == "_clock":
             inp += "; + clock-stopped proxy features"
         cards.append({"id": cid, "name": name, "kind": "Deep supervised (sequence)", "summary": summ,
-                      "arch": S5 + ("Encoder initialised from <code>ema_s{seed}_noplay_noteam_novegas_lam1.0_m0.996</code>, lr 1e-4." if "init" in arm else ""),
+                      "arch": ({"_state_win0": "MLP on the current token only (no sequence): ", "_state_gru": "2-layer GRU (256) over the play sequence instead of attention: "}.get(arm)
+                               or (f"MLP on the current token and the previous {arm[10:]} tokens, concatenated (causal window): " if arm.startswith("_state_win") else "")) + S5 + ("Encoder initialised from <code>ema_s{seed}_noplay_noteam_novegas_lam1.0_m0.996</code>, lr 1e-4." if "init" in arm else ""),
                       "inputs": inp + ".",
                       "training": "1999–2022 (6,404 games); home/away flip augmentation p=0.5; AdamW 3e-4, cosine decay over 30 epochs, early stopping on 2023 with patience 8 (D65); about 3.2M parameters used.",
                       "code": "<code>scripts/train_sup2.py</code>, <code>scripts/build_state_seq.py</code>, <code>nflwm/strength.py</code>",

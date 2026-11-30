@@ -10,17 +10,20 @@
 <li>CIs resample whole games (plays share a label), and comparisons are paired on the same plays. Minimum detectable effects: ≈0.004 (features vs features+latent), ≈0.008 (same-input model swaps), ≈0.015 (probe vs LightGBM).</li>
 <li>Vocabularies come from training seasons only. No end-of-play fields enter a pre-snap token. nflfastR model outputs are on an enforced forbidden-input list.</li></ul>
 <h2>Known shortfalls</h2>
-<ul><li>Anti-collapse strengths were selected with one seed per configuration. The horizon, player and action ablations are single-seed (exploratory).</li>
-<li>Our SIGReg weighting is ≈20× weaker than LeJEPA's default at the selected λ. A reference-form re-run is queued.</li>
-<li>Round-1 counterfactuals used a deterministic predictor with no check that predicted action <i>differences</i> are calibrated.</li>
-<li>nflfastR's training seasons are unverified, so its WP is an external reference, not a clean held-out competitor.</li>
-<li>The Kalshi test has 17 games. Calibration is the primary result; PnL is exploratory.</li></ul>
+<ul><li><b>The test set has been looked at before.</b> Baselines and several earlier models (R7, R10, R16, R19, R22 and the first team-state test) were scored on 2024–25. All current selection uses validation only, and the final comparison is pre-registered (D71), but the test is not untouched.</li>
+<li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; a size sweep is running (D70).</li>
+<li><b>Team/QB state is a validation result.</b> An earlier test of team/QB state (before the current-state redesign) did not confirm a gain, so the ladder improvement is unconfirmed until the final test.</li>
+<li><b>Small market samples.</b> 49 games of exact Kalshi bid/ask; 177–278 games of 1-minute candles. Candles were validated against the exact tape (0.77¢ mean gap).</li>
+<li><b>Counterfactuals are model-dependent,</b> use models with team/player identity and market inputs, and cannot account for defensive looks the model doesn't see.</li>
+<li><b>nflfastR's training seasons are unverified,</b> so its WP is an external reference, not a clean held-out competitor.</li>
+<li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
+<li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
-<ul><li>If identity drift is confirmed: stationary, trailing roster-capability features (no player IDs, prior-week snap shares only, live-observable inputs only for trading).</li>
-<li>A margin-distribution label (P(win) = P(final margin &gt; 0)) as a denser target.</li>
-<li>Restart the Kalshi collector to grow the market test set.</li></ul>
+<ul><li>Finish rounds 11–14: injury state, penalty/play-call extras, smaller models, JEPA + team/QB state.</li>
+<li>Choose the three candidates on validation and run the single Holm-corrected test (D71).</li>
+<li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>
 <h2>Reproducing</h2>
-<p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised transformers), <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>
+<p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>
 <footer>nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 (each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · exception: the Kalshi backtest (R14) refit its models on 1999–2024 with 2025 for early stopping · CIs: paired game-level bootstrap.</footer>
 </main>
 <script src="chart.js"></script>

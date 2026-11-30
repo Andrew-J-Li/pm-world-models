@@ -185,28 +185,35 @@ def main():
     body = head("NFL play-by-play · JEPA world model · study for the quant club",
                 "Learning NFL game state with a JEPA, and what simple models already know",
                 "A self-supervised world model over 1.27M plays, tested against hand-built features, an untrained network, a supervised transformer and the betting market.")
+    def _mean_val(arm):
+        v = [jl(f"{R}/eval/ladder_v2_s{k}_mt_flip_novegas{arm}_cos.json") for k in range(3)]
+        v = [x["best_val_ll"] for x in v if x]
+        return st.mean(v) if len(v) == 3 else None
+    v_state, v_win0, v_base = _mean_val("_state"), _mean_val("_state_win0"), _mean_val("")
     body += f"""<div class="stats">
- <div class="stat"><div class="v">{vegas['log_loss']:.4f}</div><div class="k">nflfastR's Vegas WP model: the best per-play WP on 2024–25 test (external reference)</div></div>
- <div class="stat"><div class="v">{mlp_feat['log_loss']:.4f}</div><div class="k">our best: a small MLP on 19 pre-snap features, +{mlp_feat['log_loss']-vegas['log_loss']:.4f} worse</div></div>
- <div class="stat"><div class="v neg">+{novegas_ll-mlp_feat['log_loss']:.3f}</div><div class="k">log loss lost by removing the pregame Vegas line from the same MLP</div></div>
- <div class="stat"><div class="v">{st.mean(probe['none']):.4f}</div><div class="k">collapsed JEPA (no regulariser), worse than an untrained encoder ({rand_probe:.4f})</div></div>
+ <div class="stat"><div class="v">0.03–0.04</div><div class="k">how much the Kalshi and Polymarket mids beat our best model <i>without</i> market inputs: about the value of the pregame line. With the closing line, models tie the markets (R20)</div></div>
+ <div class="stat"><div class="v">{f4(v_state) if v_state else '–'}</div><div class="k">best no-market model so far (validation 2023): transformer + current team/QB strength carried over the offseason, vs {f4(0.4723)} for a plain MLP (R24)</div></div>
+ <div class="stat"><div class="v">≈</div><div class="k">the JEPA without market inputs vs an untrained encoder: 0.4881 vs 0.4893 test (R22). Healthy, not collapsed, but not more informative</div></div>
+ <div class="stat"><div class="v">~1 s</div><div class="k">Kalshi starts repricing a touchdown within about a second of the score; about 6¢ in total, half of it within 2–3 s (R26)</div></div>
 </div>
 <h2>The short version</h2>
-<p>Each game becomes a sequence of play tokens: the pre-snap state, plus what happened on the previous play. A causal transformer encodes the game so far, and a predictor forecasts the <b>latent</b> state 1–32 plays ahead. I trained it with four ways of preventing collapse and probed what the latent knows about who wins.</p>
-<p><b>Simple models already know most of it.</b> Win probability is nearly a function of the current score, clock, field position, down and distance, timeouts and the pregame spread. A 2-layer MLP on those 19 numbers reaches {mlp_feat['log_loss']:.4f} test log loss, close to but behind nflfastR's own Vegas-anchored WP model ({vegas['log_loss']:.4f}). The pregame spread alone is worth {novegas_ll-mlp_feat['log_loss']:.3f} of log loss. That is the betting market's information, and it sets the ceiling for anything a roster model could add.</p>
-<p><b>The JEPA side is a clear negative with a clear mechanism.</b> Without a regulariser the latent collapses and ends up worse than an untrained network, on every seed. With EMA, VICReg or SIGReg it stays healthy and beats the untrained encoder. But frozen latents never beat the hand features, even with a tuned nonlinear readout. Pretrained latents overfit worse than untrained ones. Removing team and player identity helps (interim), which points to the latent memorising who is playing.</p>
-<p><b>Counterfactuals need agreement first.</b> Two action-conditioned models that pass the same validation give opposite answers to "what if Lynch had run it?"</p>
-{pending("Running now: a supervised transformer over plays (the fair deep baseline), a v2 transformer with denser supervision and no identity inputs, identity-drift tests, a stochastic predictor, and the Kalshi fundamentals and backtest. Pages update as results land.")}
+<p>Each game becomes a sequence of play tokens: the pre-snap state plus what happened on the previous play. A causal transformer encodes the game so far, and a JEPA predictor forecasts the <b>latent</b> state 1–32 plays ahead. We trained it with four ways of preventing collapse, probed what the latent knows, and compared everything with simple models and the betting market on the same plays.</p>
+<p><b>The market is the best win-probability model.</b> Kalshi and Polymarket mids agree to within 0.001 log loss. A model given the closing Vegas line ties them; without any market input, every model is 0.03–0.04 worse, about what the pregame line is worth. There is no trading edge: touchdowns are repriced within seconds and a round trip costs 1.5–2.5¢ a side.</p>
+<p><b>Without market inputs, what helps is knowing who is playing.</b> Each team's current Elo and efficiency, and the active quarterback's form, computed only from earlier games and carried over the offseason, improve the transformer on validation (0.4689 → 0.4650). Resetting those ratings to league average each September is worse than using none. The game's own history does not help: a model that sees only the current play does as well as one that attends to the whole game (R27), and a clock feature adds nothing.</p>
+<p><b>The JEPA is healthy but adds nothing beyond the current state.</b> Without a regulariser it collapses and is worse than an untrained network. With EMA, VICReg or SIGReg it stays healthy, but without market inputs it matches an untrained encoder of the same shape, which already carries the current state almost losslessly. An earlier tie with hand features relied on the spread being inside the tokens.</p>
+<p><b>Counterfactuals:</b> a stochastic world model, on three seeds, finds running and passing at the goal line worth the same on average. The Lynch call stays an illustration.</p>
+{pending("Running: injury state (parsed from play text) and penalty/play-call extras on the best model; smaller models (MLP + team state; transformer size sweep); a JEPA that also sees team/QB state. Then one pre-registered test of three candidates (best simple, best sequence model, best JEPA) on 2024–25 (D71). Earlier test-set numbers on this site are from previous phases and are labelled as such.")}
 <h2>Pages</h2>
 <div class="pages">
- <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play with exact coverage; the Kalshi NFL extract by market type and game.</div></a>
- <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What's predictable before any model: state sufficiency, the value of the Vegas line, market reaction and costs.</div></a>
+ <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play, how penalties and injuries are encoded, the home/away flip, and the Kalshi extract.</div></a>
+ <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What is predictable before any model: state sufficiency, the value of the Vegas line, how fast Kalshi reprices a touchdown, and current team/QB strength.</div></a>
  <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, every training run.</div></a>
  <a href="probes.html"><div class="t">Probes</div><div class="d">Frozen latents vs handcrafted, untrained and supervised bars; the identity-memorisation diagnosis.</div></a>
- <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP on the same 90,913 test plays.</div></a>
+ <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP, the markets as WP models, and the no-market ladder on validation.</div></a>
  <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes and play-call anticipation, vs real outcomes.</div></a>
- <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Action-conditioned prediction and the Super Bowl XLIX goal-line call.</div></a>
+ <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Run vs pass at the goal line with a stochastic world model, and the Super Bowl XLIX call.</div></a>
  <a href="kalshi.html"><div class="t">Kalshi</div><div class="d">Market calibration, clock alignment, and a hold-to-settlement backtest.</div></a>
+ <a href="models.html"><div class="t">Models</div><div class="d">One card per model behind every number: architecture, inputs, training, results.</div></a>
  <a href="limits.html"><div class="t">Limits</div><div class="d">Assumptions, known shortfalls, next experiments, and how to reproduce.</div></a>
 </div>"""
     page("index.html", body)
@@ -475,7 +482,7 @@ def main():
                      f"lineChart(document.getElementById('c_rk'),{cser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
                      f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
                      f"lineChart(document.getElementById('c_ratio'),{json.dumps(ratio_series)},{{xlabel:'epoch',ylabel:'min ÷ mean std',ymin:0}});")
-    curves_html = (f"<h2>Training curves: {mcard(cur_name, 'jepa_ema_noid' if not done_runs else 'jepa_ema_noid')}</h2><p>{cur_note} "
+    curves_html = (f"<h2>Training curves: {mcard(cur_name, 'jepa_ema_noid' if not done_runs else 'jepa_ema_nomarket')}</h2><p>{cur_note} "
                    "Train loss is the JEPA prediction loss (MSE between predicted and EMA-target latents), logged every epoch. The others are measured on 2023 every 5 epochs.</p>"
                    '<h3>JEPA objective on the training set (1999–2022)</h3><figure><div class="chart" id="c_train"></div><figcaption>The self-supervised loss the JEPA minimises: MSE between the predicted latent ẑ(t+k) and the EMA target encoder&#39;s z(t+k). Logged every epoch. Not a win-probability metric.</figcaption></figure>'
                    '<h3>JEPA objective on the validation set (2023)</h3><figure><div class="chart" id="c_val"></div><figcaption>Same latent-prediction MSE, on 2023 games, every 5 epochs. It falls partly because the latent shrinks over training (see the std chart below), so it is not comparable across methods (D27). Not a win-probability metric.</figcaption></figure>'
@@ -490,14 +497,15 @@ def main():
     pb_n = pb[1].get("n_params", 0) / 1e6 if pb else 0
     g1p = jl(f"{R}/eval/mlp_probe_grid_s1.json")
     g1r = g1p["ckpts"].get("ema_s0_noplay_noteam_lam1.0_m0.996") if g1p else None
-    pipeline_html = f"""<h2>How the current best JEPA is trained, step by step</h2>
-<p class="muted">Model: <code>{cur_tags[0]}</code>. Caveats: single seed (3-seed replication pending), and the base variant still has spread/total in its tokens; a no-market version trains next.</p>
+    _nm = jl(f"{R}/eval/mlp_probe_grid_nomarket.json") or {"ckpts": {}}
+    pipeline_html = f"""<h2>How the current JEPA is trained, step by step</h2>
+<p class="muted">Model: <code>{cur_tags[0]}</code>. {"No market inputs: spread and total are zeroed inside the encoder (D58). Seeds " + ", ".join(t.split("_")[1][1:] for t in cur_tags) + "." if done_runs else "Single seed, with market inputs."}</p>
 <ol class="steps">
 <li><b>Data.</b> nflverse play-by-play 1999–2026 (372 columns per play), one parquet per season (<code>scripts/fetch_nflverse.py</code>).</li>
 <li><b>Tokenisation</b> (<code>nflwm/seq.py</code>, <code>scripts/build_seq.py</code>).
   <ul><li>Plays kept: pass, run, punt, field goal, kickoff, extra point, kneel, spike, no-play, with a valid clock, from games with a result. Ties dropped. Ordered by play, at most 224 per game.</li>
   <li><b>Token t = what is known just before snap t:</b>
-    <ul><li>16 pre-snap state numbers from the home team's perspective, each divided by a fixed constant: score diff, game and half seconds left, quarter, possession, down, distance, field position, goal-to-go, both teams' timeouts, spread, total, 2nd-half kickoff, overtime, postseason.</li>
+    <ul><li>16 pre-snap state numbers from the home team's perspective, each divided by a fixed constant: score diff, game and half seconds left, quarter, possession, down, distance, field position, goal-to-go, both teams' timeouts, spread and total (zeroed in no-market models), 2nd-half kickoff, overtime, postseason.</li>
     <li>The previous play's outcome: type, run gap, location, pass depth (categorical), plus yards, turnover, TD, FG, penalty, first down, injury flag.</li></ul></li>
   <li>Nothing about play t's own outcome is in token t; it appears in token t+1. Every latent is a legal pre-snap belief.</li>
   <li>Label: did the home team win, the same for every token in a game.</li></ul></li>
@@ -514,6 +522,8 @@ def main():
                [["val linear probe (2023, final epoch)", f4(pb_val) if pb_val else "–", f"<code>results/jepa/{cur_tags[0]}.json</code>"]]
                + ([["val tuned-MLP readout", f4(g1r["val"]["mlp_z"]), "R16"],
                    ["test tuned-MLP readout", f'{f4(g1r["test"]["models"]["mlp_z"]["log_loss"])} (features MLP {f4(g1r["test"]["models"]["mlp_features"]["log_loss"])}; Δ {ci(g1r["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])})', "R16"]] if g1r and cur_tags[0] == "ema_s0_noplay_noteam_lam1.0_m0.996" else [])
+               + ([[f"tuned-MLP readout, seed {t.split('_')[1][1:]} (val / test)", f'{f4(_nm["ckpts"][t]["val"]["mlp_z"])} / {f4(_nm["ckpts"][t]["test"]["models"]["mlp_z"]["log_loss"])}', "R22"] for t in cur_tags if t in _nm["ckpts"]]
+                  + [["no-market features MLP, same plays (val / test)", f'{f4(_nm["ckpts"][cur_tags[0]]["val"]["mlp_features"])} / {f4(_nm["ckpts"][cur_tags[0]]["test"]["models"]["mlp_features"]["log_loss"])}', "R22"]] if cur_tags[0] in _nm["ckpts"] else [])
                + ([["team-fingerprint probe", f'{fp[cur_tags[0]]*100:.1f}% (chance {fp["chance"]*100:.1f}%)', "R19"]] if fp and cur_tags[0] in fp else [])))
     body = head("Model", "A JEPA world model over plays, and two ways it collapses",
                 "Encode the game so far, predict the embedding of the game k plays later, and keep the embedding space alive.")
@@ -570,9 +580,31 @@ def main():
         s1_readout = ("<p>Same tuned-MLP readout, scored once on 2024–25. Pre-registered rule: identity drift is confirmed if removing IDs or training on recent seasons shrinks SIGReg's val→test gap by at least half without worse test loss.</p>"
                       + table(["latent (seed 0)", "val", "test", "val→test gap", "test Δ vs features [CI]"], rows_s1, hl=(3,))
                       + src("<code>results/eval/mlp_probe_grid_s1.json</code> (<code>scripts/mlp_probe.py</code> GRID=1, R16)")
-                      + "<p><b>Confirmed.</b> Both arms remove SIGReg's +0.013 gap, which is the explicit-identity-drift case. The prescribed fix is to replace IDs with as-of-kickoff team and QB state (running). Without IDs, the EMA latent reaches 0.4504 on test, <b>statistically tied with the hand features</b>, the first learned representation to get there. Single seed; multi-seed confirmation is next.</p>")
+                      + "<p><b>Confirmed.</b> Both arms remove SIGReg's +0.013 gap, which is the explicit-identity-drift case. The fix, replacing IDs with as-of-kickoff team and QB state, is now in the models (Fundamentals §4, R24). Without IDs, the EMA latent reached 0.4504 on test, statistically tied with the hand features, but that was one seed <i>with</i> market inputs; without them the tie does not hold (next section).</p>")
     else:
         s1_readout = ""
+    _nmp = jl(f"{R}/eval/mlp_probe_grid_nomarket.json")
+    if _nmp:
+        def _g(pat):
+            return [_nmp["ckpts"].get(pat.format(k)) for k in range(3)]
+        _rows = []
+        for lab, cid, pat in (("EMA JEPA, no IDs", "jepa_ema_nomarket", "ema_s{}_noplay_noteam_novegas_lam1.0_m0.996"),
+                              ("SIGReg JEPA, no IDs", "jepa_sigreg_nomarket", "sigreg_s{}_noplay_noteam_novegas_lam1.0")):
+            g = [x for x in _g(pat) if x]
+            if len(g) == 3:
+                _rows.append([mcard(lab, cid), " / ".join(f4(x["val"]["mlp_z"]) for x in g), " / ".join(f4(x["test"]["models"]["mlp_z"]["log_loss"]) for x in g),
+                              " ".join(ci(x["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"]) for x in g)])
+        u = _nmp["ckpts"].get("rand_init_nomarket")
+        if u:
+            _rows.append([mcard("untrained encoder", "jepa_untrained_nomarket"), f4(u["val"]["mlp_z"]), f4(u["test"]["models"]["mlp_z"]["log_loss"]), ci(u["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])])
+        f0 = next(iter(_nmp["ckpts"].values()))
+        _rows.append([mcard("no-market hand features (MLP)", "mlp_novegas"), f4(f0["val"]["mlp_features"]), f4(f0["test"]["models"]["mlp_features"]["log_loss"]), "—"])
+        nomarket_probe_html = ("<h2>Without market inputs, three seeds</h2><p>The same tuned-MLP readout on encoders trained with spread and total zeroed (D58). Every row is scored on the same plays.</p>"
+                               + table(["encoder", "val per seed", "test per seed", "Δ vs features, 95% CI per seed"], _rows)
+                               + "<p><b>Pretraining roughly equals an untrained encoder.</b> No frozen latent matches the hand features; EMA is about level with random weights and SIGReg is worse. The untrained encoder already carries the current state almost losslessly through its residual connections (linear R² ≈ 0.99 for score, clock, field position, down and distance), and win probability is mostly a function of that state. These test numbers are representation diagnostics, not model selection.</p>"
+                               + src("<code>results/eval/mlp_probe_grid_nomarket.json</code> (<code>scripts/mlp_probe.py</code> GRID=1 NO_MARKET=1, R22)"))
+    else:
+        nomarket_probe_html = ""
     body = head("Probing the latent", "What the latent knows about who wins",
                 "Frozen representations against three bars: handcrafted features, an untrained encoder, and a supervised transformer trained on the label.")
     body += f"""<p>Each representation is frozen. A readout (logistic, or an MLP tuned on an 8-config grid) predicts the home win at every play. Its penalty and configuration are chosen on 2023, and it is scored once on 2024–25 (90,913 plays, 569 games). The bars that matter are the <b>untrained</b> encoder of the same architecture, and a <b>supervised</b> transformer trained end-to-end on the win label.</p>
@@ -585,9 +617,10 @@ def main():
 {table(["JEPA", "LightGBM + 32 PCs of z (test, mean of 3 seeds)", "seeds significantly better than LightGBM"], hyb)}
 <p><b>With a flexible readout, pretrained latents do worse than untrained ones.</b> An MLP on EMA or VICReg latents overfits from epoch 1 (val 0.50–0.52) until the readout is heavily regularised. The win label is constant within a game, so a latent that encodes which team-season it is looking at lets a readout memorise games.</p>
 <h2>Testing the diagnosis: identity memorisation</h2>
-<p>If the latent memorises team and player identity, removing those inputs should help, and most on later seasons. Interim validation results (seed 0):</p>
+<p>If the latent memorises team and player identity, removing those inputs should help, and most on later seasons. Validation results (seed 0, with market inputs):</p>
 {table(["encoder", "val WP probe", "epochs"], s1)}
 {s1_readout}
+{nomarket_probe_html}
 {("<p>Fingerprint probe (offense team decodable from z, 2023 held-out games, chance " + f"{fp['chance']:.3f}" + "): " + ", ".join(f"{k} {v:.3f}" for k, v in fp.items() if isinstance(v, float) and k != "chance") + ".</p>") if fp else pending("Fingerprint probe queued: a linear 32-way probe z → offense team, against raw-state controls with and without the spread/total.")}"""
     page("probes.html", body)
 
@@ -641,10 +674,27 @@ def main():
                        + src("<code>results/eval/market_accuracy.json</code> (<code>scripts/fetch_market_history.py</code>, <code>scripts/market_accuracy.py</code>, D63)"))
     else:
         market_html = ""
-    body = head("Win probability · test 2024–25, evaluated once", "Every model is worse than the Vegas-anchored reference",
+    def _lad(arm):
+        v = [jl(f"{R}/eval/ladder_v2_s{k}_mt_flip_novegas{arm}_cos.json") for k in range(3)]
+        v = [x["best_val_ll"] for x in v if x]
+        return v if len(v) == 3 else None
+    _arms = [("s5_base", "transformer, no team state", ""), ("s5_clock", "+ clock features", "_clock"),
+             ("s5_state", "<b>+ team/QB state, ⅔ carryover</b>", "_state"), ("s5_state_resetteam", "team state reset each season", "_state_resetteam"),
+             ("s5_state_resetall", "team + QB reset each season", "_state_resetall"), ("s5_jepa_init", "+ JEPA initialisation", "_init_state"),
+             ("h_win0", "per-play MLP, this play only (team/QB state)", "_state_win0"), ("h_win1", "window MLP, + previous play", "_state_win1"),
+             ("h_win4", "window MLP, last 4 plays", "_state_win4"), ("h_win16", "window MLP, last 16 plays", "_state_win16"),
+             ("h_gru", "GRU over the game", "_state_gru")]
+    _lr = [[mcard(lab, cid), " / ".join(f4(x) for x in v), f4(st.mean(v))] for cid, lab, arm in _arms for v in [_lad(arm)] if v]
+    nomarket_val_html = ("<h2>No market inputs: where the models stand on validation</h2>"
+                         "<p>Under the no-market rule (D58) every model is selected on 2023 only; none of these has been scored on test. The plain MLP on the no-market hand features scores <b>0.4723</b> on the same validation season. One pre-registered test of three final candidates (best simple, best sequence model, best JEPA) comes at the end (D71).</p>"
+                         + table(["model (no market inputs)", "val per seed", "mean"], _lr)
+                         + "<p><b>Reading it.</b> Knowing who is playing helps; resetting it each season hurts more than it helps. Within-game history does not: seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
+                         + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, R27)")) if _lr else ""
+    body = head("Win probability · test 2024–25, evaluated once", "With market inputs, every model trails the Vegas-anchored reference",
                 "Same 90,913 plays and 569 games for every row. The label is always the real result.")
     body += f"""<figure>{legend}{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
 {market_html}
+{nomarket_val_html}
 <h2>What "nflfastR Vegas WP" is</h2>
 <p>It is not betting odds. It is the per-play output of nflfastR's own win-probability model (gradient-boosted trees), which takes the pregame closing spread as an input and fades it as the game goes on. It is stored in the play-by-play as <code>vegas_home_wp</code>. Its training seasons are <b>not documented in the data</b>, so they may overlap our test seasons. Either way, on these plays it beats every model here. Our best, the features MLP, trails it by {mlp_feat['log_loss']-vegas['log_loss']:.4f} (Brier {mlp_feat['brier']:.4f} vs {vegas['brier']:.4f}). The paired CI for that gap is still to be computed; the comparison's minimum detectable effect is about 0.008.</p>
 <h2>All rows</h2>
@@ -652,7 +702,8 @@ def main():
 <p>Every JEPA latent counts as using the betting line: the spread and total are part of each play token's state, so even the untrained encoder sees them.</p>
 <h2>What this says</h2>
 <p><b>The Vegas line does most of the work.</b> Removing it costs our MLP {novegas_ll-mlp_feat['log_loss']:.3f}, and nflfastR's own model loses about as much without it ({m_r1['nflfastR_wp(ref,in-sample)']['log_loss']:.4f}). Any trading claim therefore uses the no-Vegas model, because trading the market with the market's own pregame line is partly circular.</p>
-<p><b>The learned latents sit between the no-Vegas and with-Vegas models,</b> even though the JEPA tokens include the spread. They encode it less usefully than a plain feature does.</p>"""
+<p><b>The learned latents sit between the no-Vegas and with-Vegas models,</b> even though the JEPA tokens include the spread. They encode it less usefully than a plain feature does.</p>
+<p><b>Since then (D58):</b> market information is removed from every model until the final evaluation. The no-market models are compared on validation above, and against Kalshi and Polymarket on identical plays in the market tables.</p>"""
     page("winprob.html", body)
 
     # ================= football IQ (interpretability)
@@ -712,30 +763,40 @@ def main():
     vrow = [[lab, f'{v[k]["action_mse_reduction_pct"]:.1f}%', f'{v[k]["corr_wp_pred_vs_actual_next"]:.3f}', f'{v[k]["logloss_wp_of_predicted_next"]:.4f} / {v[k]["logloss_wp_of_actual_next"]:.4f}']
             for lab, k in ((mcard("EMA + action", "act_ema"), "ema_s0_act_lam1.0_m0.996"), (mcard("SIGReg + action", "act_sigreg"), "sigreg_s0_act_lam1.0"))]
     s2 = [jl(f"{R}/analysis/cf_ema_s{s}_act_mdn8_lam1.0_m0.996_all.json") for s in range(3)]
+    det = {"EMA": cf.get("ema_s0_act_lam1.0_m0.996"), "SIGReg": cf.get("sigreg_s0_act_lam1.0")}
+    sgn = lambda x: f'<span class="{"pos" if x > 0 else "neg"}">{x*100:+.0f}</span>'
+    body = head("Action-conditioned world model", "At the goal line, running and passing are worth the same",
+                "What if Seattle had handed it to Lynch? Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.")
+    body += """<p><b>How it works.</b> The JEPA's predictor is also given the play call (type, run gap, pass depth and direction, shotgun, ball carrier or target), so we can ask "what state follows if they run instead?" and read the predicted next state with a win-probability probe.</p>
+<p><b>What this is not:</b> a causal estimate. Play calls are chosen against defensive looks the model cannot see, so the comparison is between the model's predictions, not between real interventions. These models predate the no-market rule (D58) and keep team/player identity inputs (D61), so they are a case study, not part of the final candidates.</p>"""
     if all(s2):
-        gl = [[mcard(f"seed {i}", "act_mdn"), f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}', f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]',
-               f'{x["goal_line"]["share_run_better"]:.1%}', f'{x["validation"]["action_mse_reduction_pct"]:.1f}%', f'{x["validation"]["corr_wp_pred_vs_actual_next"]:.2f}'] for i, x in enumerate(s2)]
+        gl = [[mcard(f"seed {i}", "act_mdn"), f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}',
+               f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]', f'{x["goal_line"]["share_run_better"]:.1%}'] for i, x in enumerate(s2)]
+        body += ("<h2>All goal-line snaps, 2024–25 (pre-registered)</h2>"
+                 "<p>Every goal-to-go snap with 2 or fewer yards to go (1,099 snaps, 432 games). A stochastic predictor (8-component mixture density) samples 64 possible next states for each call, and the win probability is averaged over them.</p>"
+                 + table(["model", "ΔWP run − pass (pts)", "95% CI", "snaps where run is better"], gl)
+                 + "<p><b>The three seeds agree on a null:</b> running and passing are worth the same to within about half a win-probability point. That is what you'd expect if teams mix their calls well: at equilibrium, neither call should be better on average.</p>")
         ln = [n for n in s2[0]["lynch"]["counterfactuals"] if not n.startswith("actual")]
-        lr = [[n] + [f'{x["lynch"]["counterfactuals"][n]["delta_vs_actual_k1"]*100:+.0f}' for x in s2] for n in ln]
-        s2_html = (f"<h2>A stochastic world model, three seeds</h2><p>An 8-component mixture-density predictor samples possible next states, so a counterfactual's WP is averaged over 64 sampled futures instead of read off one expected state. The pre-registered test pools every goal-to-go snap with 2 or fewer yards to go in 2024–25 ({s2[0]['goal_line']['n_plays']:,} snaps, {s2[0]['goal_line']['n_games']} games).</p>"
-                   + table(["model", "ΔWP run − pass (pts)", "95% CI", "snaps where run is better", "error cut vs shuffled action", "corr(next WP)"], gl)
-                   + "<p><b>The seeds agree on a null.</b> At the goal line, running and passing are worth the same to within about half a win-probability point. That is what game theory predicts if teams mix their calls optimally: at equilibrium, neither call should be better.</p>"
-                   + "<h3>The Lynch call under the stochastic model (ΔWP pts vs the actual pass)</h3>"
-                   + table(["counterfactual", "seed 0", "seed 1", "seed 2"], lr)
-                   + src("checkpoints <code>ema_s{0,1,2}_act_mdn8_lam1.0_m0.996</code> (EMA JEPA + 8-component mixture-density action predictor, with team and player IDs); <code>results/analysis/cf_ema_s*_act_mdn8_lam1.0_m0.996_all.json</code> (R17)")
-                   + "<p>Lynch up the middle from shotgun is positive on every seed (+6 to +15). The other run variants flip sign across seeds, so the Lynch play stays a case study.</p>")
-    else:
-        s2_html = pending("Running: stochastic predictor, 3 seeds.")
-    body = head("Action-conditioned world model", "Two valid models disagree on the Lynch call",
-                "Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.")
-    body += f"""<p>Giving the predictor the play call (type, run gap, pass depth and direction, shotgun, ball carrier or target) turns the JEPA into a world model we can query: "what state follows if they run instead?" A WP probe reads the predicted state.</p>
-<h2>Validation on 2023 (47,936 plays)</h2>
-{table(["model", "error cut vs shuffled action", "corr(predicted, actual next WP)", "log loss: predicted / actual next"], vrow)}
-<p>Both models use the play call, and their predicted next states track the real ones. Neither result shows that the <i>difference</i> between two actions is right.</p>
-<h2>The Lynch call, one play ahead</h2>
-{table(["counterfactual vs the actual pass", mcard("EMA", "act_ema") + " (ΔWP pts)", mcard("SIGReg", "act_sigreg") + " (ΔWP pts)"], crow)}{src("checkpoints <code>ema_s0_act_lam1.0_m0.996</code> and <code>sigreg_s0_act_lam1.0</code>, both with team and player IDs; <code>results/analysis/cf_*_lynch.json</code> (<code>scripts/counterfactual.py</code>, R8)")}
-<div class="note">The two models disagree in sign, so the counterfactual is not identified by this data and model class. Reasons: an extreme, out-of-distribution state; a deterministic predictor that outputs the <i>expected</i> next latent for an outcome that is really bimodal (touchdown or turnover); and play calls confounded with defensive looks the model can't see.</div>
-{s2_html}"""
+        lr = []
+        for n in ln:
+            row = [n] + [sgn(x["lynch"]["counterfactuals"][n]["delta_vs_actual_k1"]) for x in s2]
+            for k in ("EMA", "SIGReg"):
+                d = det[k]["lynch"]["counterfactuals"].get(n) if det[k] else None
+                row.append(sgn(d["delta_vs_actual_k1"]) if d else "–")
+            lr.append(row)
+        body += ("<h2>The Lynch call itself</h2><p>Change in Seattle's win probability one play ahead versus the actual pass, in percentage points.</p>"
+                 + table(["counterfactual", mcard("stochastic s0", "act_mdn"), "s1", "s2", mcard("deterministic EMA", "act_ema"), mcard("deterministic SIGReg", "act_sigreg")], lr)
+                 + "<p><b>Reading it.</b> Lynch up the middle from shotgun is positive on every stochastic seed (+6 to +15). The other run variants flip sign across seeds. The two earlier deterministic models disagree with each other in sign (−31 vs +14), because a single \"expected next state\" averages a touchdown and a turnover into a state that is neither. The play stays an illustration; the pooled goal-line result above is the finding.</p>")
+    vrow = []
+    for lab, cid, x in ([(f"stochastic seed {i}", "act_mdn", s2[i]) for i in range(3) if s2[i]]
+                        + [("deterministic EMA", "act_ema", det["EMA"]), ("deterministic SIGReg", "act_sigreg", det["SIGReg"])]):
+        if x:
+            vv = x["validation"]
+            vrow.append([mcard(lab, cid), f'{vv["action_mse_reduction_pct"]:.1f}%', f'{vv["corr_wp_pred_vs_actual_next"]:.2f}'])
+    body += ("<h2>Do the models use the play call? (validation, 2023)</h2>"
+             + table(["model", "next-state error cut vs a shuffled call", "corr(predicted, actual next WP)"], vrow)
+             + "<p>All five use the call and track the real next state. This shows the predictions are good on average; it does not show that the <i>difference</i> between two calls is right, which is why the seeds' agreement matters.</p>"
+             + src("checkpoints <code>ema_s{0,1,2}_act_mdn8_lam1.0_m0.996</code>, <code>ema_s0_act_lam1.0_m0.996</code>, <code>sigreg_s0_act_lam1.0</code>; <code>results/analysis/cf_*.json</code> (<code>scripts/counterfactual.py</code>, R8, R17)"))
     page("counterfactuals.html", body)
 
     # ================= kalshi
@@ -771,17 +832,20 @@ def main():
 <li>CIs resample whole games (plays share a label), and comparisons are paired on the same plays. Minimum detectable effects: ≈0.004 (features vs features+latent), ≈0.008 (same-input model swaps), ≈0.015 (probe vs LightGBM).</li>
 <li>Vocabularies come from training seasons only. No end-of-play fields enter a pre-snap token. nflfastR model outputs are on an enforced forbidden-input list.</li></ul>
 <h2>Known shortfalls</h2>
-<ul><li>Anti-collapse strengths were selected with one seed per configuration. The horizon, player and action ablations are single-seed (exploratory).</li>
-<li>Our SIGReg weighting is ≈20× weaker than LeJEPA's default at the selected λ. A reference-form re-run is queued.</li>
-<li>Round-1 counterfactuals used a deterministic predictor with no check that predicted action <i>differences</i> are calibrated.</li>
-<li>nflfastR's training seasons are unverified, so its WP is an external reference, not a clean held-out competitor.</li>
-<li>The Kalshi test has 17 games. Calibration is the primary result; PnL is exploratory.</li></ul>
+<ul><li><b>The test set has been looked at before.</b> Baselines and several earlier models (R7, R10, R16, R19, R22 and the first team-state test) were scored on 2024–25. All current selection uses validation only, and the final comparison is pre-registered (D71), but the test is not untouched.</li>
+<li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; a size sweep is running (D70).</li>
+<li><b>Team/QB state is a validation result.</b> An earlier test of team/QB state (before the current-state redesign) did not confirm a gain, so the ladder improvement is unconfirmed until the final test.</li>
+<li><b>Small market samples.</b> 49 games of exact Kalshi bid/ask; 177–278 games of 1-minute candles. Candles were validated against the exact tape (0.77¢ mean gap).</li>
+<li><b>Counterfactuals are model-dependent,</b> use models with team/player identity and market inputs, and cannot account for defensive looks the model doesn't see.</li>
+<li><b>nflfastR's training seasons are unverified,</b> so its WP is an external reference, not a clean held-out competitor.</li>
+<li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
+<li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
-<ul><li>If identity drift is confirmed: stationary, trailing roster-capability features (no player IDs, prior-week snap shares only, live-observable inputs only for trading).</li>
-<li>A margin-distribution label (P(win) = P(final margin &gt; 0)) as a denser target.</li>
-<li>Restart the Kalshi collector to grow the market test set.</li></ul>
+<ul><li>Finish rounds 11–14: injury state, penalty/play-call extras, smaller models, JEPA + team/QB state.</li>
+<li>Choose the three candidates on validation and run the single Holm-corrected test (D71).</li>
+<li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>
 <h2>Reproducing</h2>
-<p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised transformers), <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
+<p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
     page("limits.html", body)
     for old in ("jepa_old.html",):
         if os.path.exists(os.path.join(OUT, old)):
