@@ -154,7 +154,7 @@ def main():
             for i in sel:
                 g, t = gi[i], ti[i]
                 one = {k: v[g:g + 1].clone() for k, v in d.items()}
-                one["state"][0, t, SI["home_yardline_100"]] = yl / STATE_SCALE[SI["home_yardline_100"]]
+                one["state"][0, t, SI["home_yardline_100"]] = float(yl / STATE_SCALE[SI["home_yardline_100"]])
                 one["mask"][0, t + 1:] = False
                 with torch.no_grad():
                     zs.append(model.enc({k: v.to(dev) for k, v in one.items()})[0, t].float().cpu().numpy())

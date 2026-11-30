@@ -1,0 +1,387 @@
+{
+ "args": {
+  "reg": "ema",
+  "seed": 1,
+  "epochs": 30,
+  "bs": 64,
+  "lr": 0.0003,
+  "d": 256,
+  "layers": 4,
+  "lam": 1.0,
+  "ema": 0.996,
+  "horizons": "",
+  "no_teams": true,
+  "no_vegas": true,
+  "sigreg_ref": false,
+  "mdn": 0,
+  "train_from": 0,
+  "action": false,
+  "no_players": true,
+  "eval_every": 5,
+  "tag": null,
+  "max_games": 0
+ },
+ "tag": "ema_s1_noplay_noteam_novegas_lam1.0_m0.996",
+ "n_params": 9254144,
+ "n_train_games": 6404,
+ "n_val_games": 285,
+ "epochs": [
+  {
+   "epoch": 1,
+   "train": {
+    "pred": 0.11524988194503404
+   },
+   "elapsed_s": 9.574731826782227,
+   "rep_val": {
+    "rankme": 43.940311431884766,
+    "rankme_frac": 0.17164184153079987,
+    "std_mean": 0.20282313227653503,
+    "std_min": 0.08453038334846497,
+    "dead_dims": 0,
+    "top1_sv_share": 0.48436030745506287,
+    "sigreg_stat": 0.03613851318359375
+   },
+   "val_pred_loss": 0.024273529648780823,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.4772540032863617,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9991636872291565,
+    "r2_game_seconds_remaining": 0.9967495203018188,
+    "r2_home_has_ball": 0.9981556534767151,
+    "r2_home_yardline_100": 0.9929349422454834,
+    "r2_down": 0.9947587847709656,
+    "r2_ydstogo": 0.9963698387145996,
+    "r2_next_play_yards": 0.05031841993331909
+   }
+  },
+  {
+   "epoch": 2,
+   "train": {
+    "pred": 0.05197298593155229
+   },
+   "elapsed_s": 29.393205642700195
+  },
+  {
+   "epoch": 3,
+   "train": {
+    "pred": 0.03195305692382378
+   },
+   "elapsed_s": 38.07223105430603
+  },
+  {
+   "epoch": 4,
+   "train": {
+    "pred": 0.02246346879787374
+   },
+   "elapsed_s": 46.79015922546387
+  },
+  {
+   "epoch": 5,
+   "train": {
+    "pred": 0.018837533798990867
+   },
+   "elapsed_s": 55.534199953079224,
+   "rep_val": {
+    "rankme": 36.38261032104492,
+    "rankme_frac": 0.14211957156658173,
+    "std_mean": 0.18314075469970703,
+    "std_min": 0.0649726390838623,
+    "dead_dims": 0,
+    "top1_sv_share": 0.4472115933895111,
+    "sigreg_stat": 0.032146282958984376
+   },
+   "val_pred_loss": 0.00469334376975894,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.47468554973602295,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9992177486419678,
+    "r2_game_seconds_remaining": 0.9968373775482178,
+    "r2_home_has_ball": 0.996161162853241,
+    "r2_home_yardline_100": 0.9871569871902466,
+    "r2_down": 0.9856777787208557,
+    "r2_ydstogo": 0.9892295002937317,
+    "r2_next_play_yards": 0.047637760639190674
+   }
+  },
+  {
+   "epoch": 6,
+   "train": {
+    "pred": 0.017028064125835296
+   },
+   "elapsed_s": 74.89585518836975
+  },
+  {
+   "epoch": 7,
+   "train": {
+    "pred": 0.015986825984967232
+   },
+   "elapsed_s": 83.64322924613953
+  },
+  {
+   "epoch": 8,
+   "train": {
+    "pred": 0.015315962374431662
+   },
+   "elapsed_s": 92.43318700790405
+  },
+  {
+   "epoch": 9,
+   "train": {
+    "pred": 0.014892307340656177
+   },
+   "elapsed_s": 101.20845651626587
+  },
+  {
+   "epoch": 10,
+   "train": {
+    "pred": 0.014631975220866721
+   },
+   "elapsed_s": 110.0855724811554,
+   "rep_val": {
+    "rankme": 40.842384338378906,
+    "rankme_frac": 0.1595405638217926,
+    "std_mean": 0.11209277808666229,
+    "std_min": 0.04196472838521004,
+    "dead_dims": 0,
+    "top1_sv_share": 0.3178398609161377,
+    "sigreg_stat": 0.022858064270019532
+   },
+   "val_pred_loss": 0.002272738702595234,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.47310152649879456,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9993375539779663,
+    "r2_game_seconds_remaining": 0.997248649597168,
+    "r2_home_has_ball": 0.9967377781867981,
+    "r2_home_yardline_100": 0.9866430759429932,
+    "r2_down": 0.9853914380073547,
+    "r2_ydstogo": 0.9914830923080444,
+    "r2_next_play_yards": 0.048895835876464844
+   }
+  },
+  {
+   "epoch": 11,
+   "train": {
+    "pred": 0.014489076745760915
+   },
+   "elapsed_s": 129.6143991947174
+  },
+  {
+   "epoch": 12,
+   "train": {
+    "pred": 0.014385414162263426
+   },
+   "elapsed_s": 138.47988629341125
+  },
+  {
+   "epoch": 13,
+   "train": {
+    "pred": 0.01431449458445653
+   },
+   "elapsed_s": 147.4091727733612
+  },
+  {
+   "epoch": 14,
+   "train": {
+    "pred": 0.014253503735186438
+   },
+   "elapsed_s": 156.35814356803894
+  },
+  {
+   "epoch": 15,
+   "train": {
+    "pred": 0.014190589778567894
+   },
+   "elapsed_s": 165.26653480529785,
+   "rep_val": {
+    "rankme": 46.44919204711914,
+    "rankme_frac": 0.18144215643405914,
+    "std_mean": 0.07386674731969833,
+    "std_min": 0.03359656408429146,
+    "dead_dims": 0,
+    "top1_sv_share": 0.25901877880096436,
+    "sigreg_stat": 0.0158693603515625
+   },
+   "val_pred_loss": 0.0012503931066021323,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.47211775183677673,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9994454383850098,
+    "r2_game_seconds_remaining": 0.9977038502693176,
+    "r2_home_has_ball": 0.9975945949554443,
+    "r2_home_yardline_100": 0.9888575673103333,
+    "r2_down": 0.9884871244430542,
+    "r2_ydstogo": 0.9942230582237244,
+    "r2_next_play_yards": 0.05078601837158203
+   }
+  },
+  {
+   "epoch": 16,
+   "train": {
+    "pred": 0.014187184245427047
+   },
+   "elapsed_s": 184.51289248466492
+  },
+  {
+   "epoch": 17,
+   "train": {
+    "pred": 0.014159848885887333
+   },
+   "elapsed_s": 193.45733046531677
+  },
+  {
+   "epoch": 18,
+   "train": {
+    "pred": 0.014143997084091201
+   },
+   "elapsed_s": 202.4807994365692
+  },
+  {
+   "epoch": 19,
+   "train": {
+    "pred": 0.01409745445050816
+   },
+   "elapsed_s": 211.54234504699707
+  },
+  {
+   "epoch": 20,
+   "train": {
+    "pred": 0.014095099449231485
+   },
+   "elapsed_s": 220.64442539215088,
+   "rep_val": {
+    "rankme": 50.463504791259766,
+    "rankme_frac": 0.19712306559085846,
+    "std_mean": 0.05532422661781311,
+    "std_min": 0.02927987650036812,
+    "dead_dims": 0,
+    "top1_sv_share": 0.21891120076179504,
+    "sigreg_stat": 0.014925776672363281
+   },
+   "val_pred_loss": 0.0009178515640087426,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.47228920459747314,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9995362758636475,
+    "r2_game_seconds_remaining": 0.9980185627937317,
+    "r2_home_has_ball": 0.9981492161750793,
+    "r2_home_yardline_100": 0.9903849363327026,
+    "r2_down": 0.9905227422714233,
+    "r2_ydstogo": 0.9956138134002686,
+    "r2_next_play_yards": 0.05207717418670654
+   }
+  },
+  {
+   "epoch": 21,
+   "train": {
+    "pred": 0.014073215323583325
+   },
+   "elapsed_s": 239.74127769470215
+  },
+  {
+   "epoch": 22,
+   "train": {
+    "pred": 0.01406257356157398
+   },
+   "elapsed_s": 248.84827089309692
+  },
+  {
+   "epoch": 23,
+   "train": {
+    "pred": 0.014051445538528494
+   },
+   "elapsed_s": 257.93854236602783
+  },
+  {
+   "epoch": 24,
+   "train": {
+    "pred": 0.01403475525134271
+   },
+   "elapsed_s": 267.00690722465515
+  },
+  {
+   "epoch": 25,
+   "train": {
+    "pred": 0.01399636145054114
+   },
+   "elapsed_s": 276.02821469306946,
+   "rep_val": {
+    "rankme": 52.88454055786133,
+    "rankme_frac": 0.2065802365541458,
+    "std_mean": 0.046622201800346375,
+    "std_min": 0.022743457928299904,
+    "dead_dims": 0,
+    "top1_sv_share": 0.19465981423854828,
+    "sigreg_stat": 0.015609097290039063
+   },
+   "val_pred_loss": 0.0007248981157317758,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.4728429317474365,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9995947480201721,
+    "r2_game_seconds_remaining": 0.9981963038444519,
+    "r2_home_has_ball": 0.9984579682350159,
+    "r2_home_yardline_100": 0.9914041757583618,
+    "r2_down": 0.9918052554130554,
+    "r2_ydstogo": 0.9963251352310181,
+    "r2_next_play_yards": 0.05288100242614746
+   }
+  },
+  {
+   "epoch": 26,
+   "train": {
+    "pred": 0.013948399352260157
+   },
+   "elapsed_s": 295.90549755096436
+  },
+  {
+   "epoch": 27,
+   "train": {
+    "pred": 0.013965006060160616
+   },
+   "elapsed_s": 304.9616582393646
+  },
+  {
+   "epoch": 28,
+   "train": {
+    "pred": 0.013948016016200038
+   },
+   "elapsed_s": 314.06743264198303
+  },
+  {
+   "epoch": 29,
+   "train": {
+    "pred": 0.013922418191070016
+   },
+   "elapsed_s": 323.20673298835754
+  },
+  {
+   "epoch": 30,
+   "train": {
+    "pred": 0.013945967595249706
+   },
+   "elapsed_s": 332.3047089576721,
+   "rep_val": {
+    "rankme": 53.81342315673828,
+    "rankme_frac": 0.2102086842060089,
+    "std_mean": 0.04368725046515465,
+    "std_min": 0.020784525200724602,
+    "dead_dims": 0,
+    "top1_sv_share": 0.19448122382164001,
+    "sigreg_stat": 0.016667820739746094
+   },
+   "val_pred_loss": 0.0006623369990848005,
+   "probe_val": {
+    "wp_probe_val_logloss": 0.47313588857650757,
+    "wp_probe_wd": 1e-05,
+    "r2_home_score_diff": 0.9996130466461182,
+    "r2_game_seconds_remaining": 0.9982476234436035,
+    "r2_home_has_ball": 0.9985520839691162,
+    "r2_home_yardline_100": 0.9917905926704407,
+    "r2_down": 0.9922471642494202,
+    "r2_ydstogo": 0.9965268969535828,
+    "r2_next_play_yards": 0.05310183763504028
+   }
+  }
+ ]
+}

@@ -590,3 +590,36 @@ rerun in round 8.
   estimates across the offseason is worth about 0.008–0.014. Resetting the QB too makes it worse.
 
 Because of the early-stopping fragility, ladder decisions wait for the D65 re-run (round 9).
+
+## R22 — No-market JEPAs, 3 seeds: pretraining ≈ untrained encoder
+
+Tuned-MLP readout (8-config grid chosen on 2023, `NO_MARKET=1`), from
+`results/eval/mlp_probe_grid_nomarket.json` (`scripts/mlp_probe.py`, round 8). The comparator
+is the no-market features MLP: val 0.4723, test 0.4841. Paired game-bootstrap CI is vs the
+features MLP.
+
+| encoder | val per seed | val mean | test per seed | test mean |
+|---|---|---|---|---|
+| EMA, no IDs | 0.4732 / 0.4734 / 0.4755 | 0.4740 | 0.4883 / 0.4869 / 0.4890 | 0.4881 |
+| SIGReg, no IDs | 0.4786 / 0.4744 / 0.4767 | 0.4766 | 0.4912 / 0.4928 / 0.4941 | 0.4927 |
+| untrained encoder | 0.4745 | — | 0.4893 | — |
+
+**Δ vs features (test):**
+- EMA: s0 +0.004 [+0.000, +0.008]; s1 +0.003 [−0.000, +0.006]; s2 +0.005 [+0.002, +0.008]
+- SIGReg: +0.007 to +0.010, all CIs above 0
+
+**Findings:**
+- Without market inputs, **no frozen latent matches the hand features** (2 of 3 EMA seeds
+  significantly worse; the third CI just touches 0).
+- **EMA pretraining is roughly equal to an untrained encoder** (val 0.4740 vs 0.4745,
+  test 0.4881 vs 0.4893, single untrained seed, no paired CI).
+- **SIGReg is worse than untrained** on 3/3 seeds.
+- The linear-probe ordering (EMA < SIGReg < untrained) does not survive a nonlinear readout.
+
+The R16 with-market tie was helped by the spread and total being in the tokens. Readout
+test numbers are representation diagnostics and are not used for any ladder decision (D59).
+
+**Rung 4 (JEPA init), now 3 seeds (first pass):** 0.4739 / 0.4734 / 0.4696, mean 0.4723
+vs rung 3's 0.4697. No benefit from JEPA initialisation. Pending the D65 re-run.
+
+New EMA s1 (rerun alone): linear probe 0.4731, RankMe 53.8; its checkpoint is backed up to Azure.
