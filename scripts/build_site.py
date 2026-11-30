@@ -19,8 +19,11 @@ BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
          ("jepa.html", "JEPA"), ("probes.html", "Probes"), ("winprob.html", "Win probability"),
          ("football.html", "Football IQ"), ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("models.html", "Models"), ("limits.html", "Limits")]
-FOOT = ("nflverse play-by-play 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (each frozen config evaluated once) · "
-        "Kalshi NFL tape 2026-09-15 → 10-09 · CIs: paired game-level bootstrap.")
+FOOT = ("nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 "
+        "(each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market "
+        "comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · "
+        "exception: the Kalshi backtest (R14) refit its models on 1999–2024 with 2025 for early stopping · "
+        "CIs: paired game-level bootstrap.")
 
 
 def jl(p):
@@ -229,7 +232,7 @@ def main():
  <div class="stat"><div class="v">49</div><div class="k">NFL games kicked off inside the Kalshi window (weeks 2–4 + week-5 TNF)</div></div>
 </div>
 <h2>Play-by-play, every season</h2>
-<p>All 28 seasons from nflverse, which starts in 1999. Train 1999–2022, validation 2023, test 2024–25. 2026 is held back for the Kalshi window.</p>
+<p>All 28 seasons from nflverse, which starts in 1999. 1999–2022 trains every model, 2023 is used only for validation (hyperparameters, early stopping, ladder decisions), and 2024–25 only for test. <b>2026 is never used to fit or select any model</b>: it is held out for comparisons against market prices. Its Elo and team/QB state values are computed causally from earlier 2026 games, which is feature computation, not fitting. One exception, disclosed: the Kalshi backtest (R14) refit its models on 1999–2024 with 2025 for early stopping, so those models differ from the ones in the win-probability tables.</p>
 {table(["season", "games", "reg", "post", "plays", "first", "last"], rows)}{src("<code>docs/data_profile/nflverse.json</code> (<code>scripts/profile_nflverse.py</code>)")}
 <h2>Field coverage</h2>
 <p>Share of plays with a non-null value. Pass depth and air yards begin in 2006. <code>time_of_day</code> (needed to align with Kalshi) is complete from 2016.</p>
@@ -401,9 +404,45 @@ def main():
     wp_table = [[f'<span class="sw {c}"></span>{lab}', f4(v), f"{v - vegas['log_loss']:+.4f}"] for lab, _, v, c in rows_wp]
     legend = ('<div class="legend"><span><i class="sw v"></i>uses the pregame betting line (spread and total)</span>'
               '<span><i class="sw nv"></i>no betting-line inputs</span></div>')
+    mk = jl(f"{R}/eval/market_accuracy.json")
+    if mk:
+        DATA = {"kalshi_tape": ("Kalshi mid", "bid/ask, captured feed (exact)", "kalshi_mid"),
+                "kalshi_candle": ("Kalshi mid", "1-min candlestick bid/ask close (approx., ≤60 s stale)", "kalshi_candle"),
+                "polymarket": ("Polymarket", "1-min price history (approx., ≤120 s stale)", "polymarket"),
+                "MLP no-market": ("MLP · no market inputs", "model (ours)", "mlp_novegas"),
+                "MLP with-market": ("MLP · 19 features", "model (ours)", "mlp_vegas"),
+                "home_wp": ("nflfastR WP", "model (external)", "nflfastr_wp"),
+                "vegas_home_wp": ("nflfastR Vegas WP", "model (external)", "nflfastr_vegas")}
+
+        def mtable(key):
+            x = mk.get(key)
+            if not x:
+                return ""
+            first = list(x["models"])[0]
+            rows = []
+            for m, v in x["models"].items():
+                lab, dat, cid = DATA[m]
+                dk = f"{m} - {first}"
+                rows.append([mcard(lab, cid), dat, f4(v["log_loss"]), f'{v["brier"]:.4f}', f'{v["ece"]:.3f}',
+                             "—" if m == first else ci(x["log_loss_diff_ci95"][dk])])
+            return (f'<p class="muted">{x["n_games"]} games · {x["n_plays"]:,} plays, identical for every row. Δ is vs the first row.</p>'
+                    + table(["source", "data", "log loss", "Brier", "ECE", f"Δ vs {DATA[first][0]} [95% CI]"], rows, hl=(0,)))
+        ac = mk.get("candle_approximation_check", {})
+        market_html = ("<h2>Markets as win-probability models</h2>"
+                       "<p>Market prices scored exactly like the models: the home team's price at each snap against the final result. "
+                       "This needs games with market data, so these tables use <b>different plays</b> from the 2024–25 table above and are not comparable to it.</p>"
+                       "<h3>2025 season (part of the test set)</h3>" + mtable("2025_all_sources")
+                       + "<h3>2026 weeks 2–5: captured Kalshi bid/ask vs candlesticks</h3>" + mtable("2026_tape_vs_candle_vs_models")
+                       + (f'<p><b>How good is the candlestick approximation?</b> On the same {ac.get("plays", 0):,} plays ({ac.get("games", 0)} games), the candlestick mid differs from the captured bid/ask mid by {ac.get("mean_abs_diff", 0)*100:.2f}¢ on average '
+                          f'(median {ac.get("median_abs_diff", 0)*100:.1f}¢, 95th percentile {ac.get("p95_abs_diff", 0)*100:.1f}¢; correlation {ac.get("corr", 0):.4f}). The log-loss gap between them is shown in the table.</p>' if ac else "")
+                       + "<h3>2026 to date: Polymarket</h3>" + mtable("2026_poly_vs_models")
+                       + src("<code>results/eval/market_accuracy.json</code> (<code>scripts/fetch_market_history.py</code>, <code>scripts/market_accuracy.py</code>, D63)"))
+    else:
+        market_html = ""
     body = head("Win probability · test 2024–25, evaluated once", "Every model is worse than the Vegas-anchored reference",
                 "Same 90,913 plays and 569 games for every row. The label is always the real result.")
     body += f"""<figure>{legend}{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
+{market_html}
 <h2>What "nflfastR Vegas WP" is</h2>
 <p>It is not betting odds. It is the per-play output of nflfastR's own win-probability model (gradient-boosted trees), which takes the pregame closing spread as an input and fades it as the game goes on. It is stored in the play-by-play as <code>vegas_home_wp</code>. Its training seasons are <b>not documented in the data</b>, so they may overlap our test seasons. Either way, on these plays it beats every model here. Our best, the features MLP, trails it by {mlp_feat['log_loss']-vegas['log_loss']:.4f} (Brier {mlp_feat['brier']:.4f} vs {vegas['brier']:.4f}). The paired CI for that gap is still to be computed; the comparison's minimum detectable effect is about 0.008.</p>
 <h2>All rows</h2>

@@ -124,6 +124,16 @@ def build(ctx):
                   "arch": "–", "inputs": "Kalshi KXNFLGAME ticker quotes, last quote at or before snap time + latency.",
                   "training": "–", "code": "<code>scripts/extract_kalshi_ml.py</code>, <code>scripts/kalshi_backtest.py</code>",
                   "results": [("Test log loss (weeks 4–5, 17 games)", "0.5266", "R14"), ("Tune (weeks 2–3, 32 games)", "0.5745", "R14")]})
+    cards.append({"id": "kalshi_candle", "name": "Kalshi mid (1-minute candlesticks, approximate)", "kind": "External reference",
+                  "summary": "Kalshi's public historical 1-minute bars for each KXNFLGAME market. Approximate: one sample per minute.",
+                  "arch": "–", "inputs": "Mid = (best yes bid close + best yes ask close) / 2 of the last bar that ended at or before the snap (≤60 s old); home-team market.",
+                  "training": "–", "code": "<code>scripts/fetch_market_history.py</code>, <code>scripts/market_accuracy.py</code>",
+                  "results": [("See the market tables", "Win probability page", "D63")]})
+    cards.append({"id": "polymarket", "name": "Polymarket (1-minute price history, approximate)", "kind": "External reference",
+                  "summary": "Polymarket CLOB price history for each game's moneyline market (event slug nfl-{away}-{home}-{date}). A price series, not a bid/ask quote.",
+                  "arch": "–", "inputs": "Last price at or before the snap (≤120 s old), home team's outcome.",
+                  "training": "–", "code": "<code>scripts/fetch_market_history.py</code>, <code>scripts/market_accuracy.py</code>",
+                  "results": [("See the market tables", "Win probability page", "D63")]})
     # JEPA cards
     def r3(pat, rsec):
         res = [("Test linear probe", probe3(pat), "R7")]

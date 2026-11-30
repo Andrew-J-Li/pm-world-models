@@ -560,3 +560,12 @@ the log-loss difference between candle and tape mids on identical plays.
 - Our models are the frozen D37/R10/R18 configs (trained 1999–2022, early stop 2023), not
   refit. Market rows are added to the win-probability page as a separate,
   source-labeled table; they are not merged into the 2024–25 table (different plays).
+
+**D64. Temporal partition, stated explicitly (reviewer-style clarification).** Train
+1999–2022; val 2023 (selection only); test 2024–25 (once per frozen config). **2026 is
+never used to fit or select any model**; it is held out for market comparisons (Kalshi
+tape wk 2–5, candlesticks/Polymarket to ~wk 13). 2026 Elo/state features are computed
+causally (no parameters learned). Disclosed exception: the R14 Kalshi backtest refit its
+MLPs on 1999–2024 with 2025 early stopping. Those models are separate from the WP-table
+models, and the D63 market-accuracy tables use the frozen 1999–2022 models. Footer and
+Data page updated.
