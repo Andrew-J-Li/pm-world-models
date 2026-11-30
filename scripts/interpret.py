@@ -56,7 +56,7 @@ def fit_softmax(X, y, n_cls, wd=1e-4, steps=300):
     X = torch.as_tensor(X, dtype=torch.float32, device=dev)
     mu, sd = X.mean(0), X.std(0) + 1e-6
     Xs = (X - mu) / sd
-    y = torch.as_tensor(y, device=dev)
+    y = torch.as_tensor(np.asarray(y), device=dev).long()  # labels may arrive as int8 (Char)
     W = torch.zeros(X.shape[1], n_cls, device=dev, requires_grad=True)
     b = torch.zeros(n_cls, device=dev, requires_grad=True)
     opt = torch.optim.LBFGS([W, b], lr=1, max_iter=steps, line_search_fn="strong_wolfe")
