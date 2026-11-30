@@ -633,3 +633,15 @@ Added per token t, all from play t−1 (no leakage), in `scripts/build_state_seq
 
 The `d_` features are centred at 0 so the flip negation is exact. Ablation: rung 3A ± extras,
 3 seeds, val (round 12, after round 11).
+
+**D70. Smaller models.** Only 6,404 independent win/loss outcomes support the ~3.2M-parameter
+S5 v2 (1.09M plays, but one label per game). Two checks, validation only:
+- **(a) Small MLP + state** (`scripts/mlp_state.py`). The same MLP and 8-config grid as the
+  features baseline, on the no-market hand features, plus current team/QB state, plus
+  injury (D68) or penalty/play-call extras (D69). Identical plays. The config is chosen on
+  seed 0, then re-run with seeds 1 and 2.
+- **(b) S5 v2 size sweep** on rung-3A inputs: width {64, 128, 256} × layers {1, 2, 4},
+  3 seeds, same D65 schedule.
+
+**Selection rule:** prefer the smallest model within 0.002 of the best 3-seed val mean.
+Round 13, after round 12.

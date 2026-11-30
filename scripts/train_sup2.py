@@ -64,18 +64,19 @@ def game_margins(seasons):
 
 
 class V2(nn.Module):
-    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0):
+    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0, width=256, layers=4):
         super().__init__()
-        self.enc = PlayEncoder(n_players, n_teams, 256, 4, 4, use_players=False, use_teams=False, dropout=0.3,
+        # D70 size sweep: width x layers (heads fixed at 4)
+        self.enc = PlayEncoder(n_players, n_teams, width, layers, 4, use_players=False, use_teams=False, dropout=0.3,
                                no_vegas=no_vegas, n_extra=n_extra, arch=arch, window=window)
-        self.flip_emb = nn.Embedding(2, 256)
+        self.flip_emb = nn.Embedding(2, width)
         nn.init.normal_(self.flip_emb.weight, std=0.02)
-        self.win = nn.Linear(256, 1)
+        self.win = nn.Linear(width, 1)
         self.multitask = multitask
         if multitask:
-            self.margin = nn.Linear(256, len(MARGIN_BINS))
-            self.yds = nn.Linear(256, len(YDS_EDGES) + 1)
-            self.evt = nn.Linear(256, 3)  # turnover, td, fg on the next play
+            self.margin = nn.Linear(width, len(MARGIN_BINS))
+            self.yds = nn.Linear(width, len(YDS_EDGES) + 1)
+            self.evt = nn.Linear(width, 3)  # turnover, td, fg on the next play
 
     def forward(self, b):
         h = self.enc(b) + self.flip_emb(b["flip"])[:, None]
@@ -158,6 +159,8 @@ def main():
     ap.add_argument("--tag_suffix", default="")
     ap.add_argument("--arch", default="tf", choices=["tf", "window", "gru"], help="D67 history ablation")
     ap.add_argument("--window", type=int, default=0)
+    ap.add_argument("--width", type=int, default=256, help="D70 size sweep")
+    ap.add_argument("--layers", type=int, default=4, help="D70 size sweep")
     ap.add_argument("--multitask", action="store_true")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--no_vegas", action="store_true")
@@ -169,7 +172,7 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{args.tag_suffix}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -194,7 +197,9 @@ def main():
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
-    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window).to(dev)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers).to(dev)
+    n_used = sum(p.numel() for n_, p in model.named_parameters() if "e_player" not in n_ and "e_team" not in n_)
+    print("PARAMS used", n_used, "(excl. unused player/team tables)", flush=True)
     if args.init_jepa:
         sd = torch.load(f"{ROOT}/results/jepa/{args.init_jepa}.pt", map_location=dev)
         enc = {k[4:]: v for k, v in sd.items() if k.startswith("enc.")}
