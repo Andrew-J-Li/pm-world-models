@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><a class="l" href="index.html">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="jepa.html">Collapse</a><a class="l" href="football.html">Win probability</a><a class="l" href="counterfactuals.html" aria-current="page">Counterfactuals</a><a class="l" href="limits.html">Limits</a></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">Action-conditioned world model</div><h1>Two valid models disagree on the Lynch call</h1>
+<p class="lede">Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.</p></header>
+<p>Giving the predictor the play call (type, run gap, pass depth and direction, shotgun, ball carrier or target) turns the JEPA into a world model we can query: "what latent state follows if they run instead?" A WP probe reads the predicted state.</p>
+<h2>Both models pass validation</h2>
+<div class="tablewrap"><table><thead><tr><th>model</th><th>error cut vs shuffled action</th><th>corr(predicted, actual next WP)</th></tr></thead><tbody><tr><td>EMA + action</td><td>15.7%</td><td>0.961</td></tr><tr><td>SIGReg + action</td><td>20.9%</td><td>0.980</td></tr></tbody></table></div>
+<h2>…and give opposite answers</h2>
+<div class="tablewrap"><table><thead><tr><th>counterfactual vs actual pass</th><th>EMA (ΔWP pts)</th><th>SIGReg (ΔWP pts)</th></tr></thead><tbody><tr><td>Lynch run, middle (guard), shotgun</td><td><span class="neg">-31</span></td><td><span class="pos">+14</span></td></tr><tr><td>Lynch run, middle (guard), under center</td><td><span class="neg">-13</span></td><td><span class="pos">+12</span></td></tr><tr><td>Lynch run, off tackle right</td><td><span class="neg">-9</span></td><td><span class="pos">+12</span></td></tr></tbody></table></div>
+<div class="note">A world model that validates well on average can still be unreliable for the one counterfactual you care about. This state is extreme and out of distribution. The deterministic predictor outputs the <i>expected</i> next latent for an outcome that is really bimodal (touchdown or turnover), and play calls are confounded with defensive looks the data doesn't show.</div>
+<div class="pending">Round 2: a mixture-density (stochastic) predictor with 3 seeds. A counterfactual is reported only if all seeds agree, both for this play and for every goal-to-go ≤ 2 snap in 2024–25 (run vs pass).</div>
+<footer>nflverse 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (touched once) · Kalshi NFL tape 2026-09-15 → 10-09 · all CIs are game-level block bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>{}</script>
+</body></html>

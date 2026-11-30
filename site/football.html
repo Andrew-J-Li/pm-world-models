@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><a class="l" href="index.html">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="jepa.html">Collapse</a><a class="l" href="football.html" aria-current="page">Win probability</a><a class="l" href="counterfactuals.html">Counterfactuals</a><a class="l" href="limits.html">Limits</a></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">Win probability · test 2024–25, touched once</div><h1>Nineteen hand-built features beat every learned latent</h1>
+<p class="lede">The label is always the real game result. No model's WP output is ever a label or an input.</p></header>
+<figure><div class="chart" id="b"></div><figcaption>Test log loss on 90,913 plays / 569 games (lower is better). JEPA rows are linear probes on frozen latents, mean of 3 seeds.</figcaption></figure>
+<h2>Baselines</h2>
+<div class="tablewrap"><table><thead><tr><th>model</th><th>log loss</th><th>Brier</th><th>ECE</th></tr></thead><tbody><tr><td>nflfastR Vegas WP (reference, fit in-sample)</td><td>0.4432</td><td>0.1469</td><td>0.017</td></tr><tr class=hl><td>LightGBM, 19 features</td><td>0.4474</td><td>0.1480</td><td>0.015</td></tr><tr><td>logistic regression</td><td>0.4488</td><td>0.1484</td><td>0.016</td></tr><tr><td>pregame spread only</td><td>0.6001</td><td>0.2068</td><td>0.044</td></tr></tbody></table></div>
+<p>Features: score diff, game and half seconds left, quarter, possession, down, distance, field position, goal-to-go, both teams' timeouts, closing spread and total, 2nd-half kickoff, overtime, postseason, and three interactions. The spread is the betting market's pregame forecast. It is known at kickoff, but it means part of the skill is the market's. A no-Vegas ablation is running.</p>
+<h2>JEPA latents on test</h2>
+<div class="tablewrap"><table><thead><tr><th>encoder</th><th>seeds</th><th>linear probe</th><th>LightGBM + 32 PCs of z</th></tr></thead><tbody><tr><td>untrained encoder</td><td>1</td><td>0.4626</td><td>0.4487</td></tr><tr><td>none</td><td>3</td><td>0.4647 ± 0.0014</td><td>0.4492 ± 0.0011</td></tr><tr><td>EMA m=0.996</td><td>3</td><td>0.4601 ± 0.0026</td><td>0.4525 ± 0.0008</td></tr><tr><td>VICReg λ=0.1</td><td>3</td><td>0.4617 ± 0.0052</td><td>0.4467 ± 0.0010</td></tr><tr><td>SIGReg λ=1</td><td>3</td><td>0.4590 ± 0.0011</td><td>0.4475 ± 0.0008</td></tr></tbody></table></div>
+<p>LightGBM on features alone: <b>0.4481</b>. Every probe is significantly worse. Adding z's principal components barely moves LightGBM (−0.001 for SIGReg/VICReg, +0.004 for EMA).</p>
+<h2>Is it the readout? No.</h2>
+<div class="tablewrap"><table><thead><tr><th>input to the same tuned MLP</th><th>val</th><th>test</th><th>test Δ vs features [95% CI]</th></tr></thead><tbody><tr class=hl><td>raw 19 features</td><td>0.4523</td><td>0.4466</td><td>—</td></tr><tr><td>z · untrained</td><td>0.4591</td><td>0.4556</td><td>[+0.004, +0.015]</td></tr><tr><td>z · none</td><td>0.4601</td><td>0.4561</td><td>[+0.003, +0.017]</td></tr><tr><td>z · EMA</td><td>0.4651</td><td>0.4637</td><td>[+0.009, +0.026]</td></tr><tr><td>z · SIGReg</td><td>0.4530</td><td>0.4656</td><td>[+0.012, +0.026]</td></tr><tr><td>z · VICReg</td><td>0.4703</td><td>0.4698</td><td>[+0.014, +0.032]</td></tr></tbody></table></div>
+<p>With an equal tuning budget (8 configs, chosen on val), every latent stays significantly worse, and pretrained latents trail the untrained one. SIGReg nearly ties the features on 2023 (val) but not on 2024–25. That fits a latent that encodes team and player identity learned through 2022, which goes stale as rosters turn over. Round 2 tests this directly.</p>
+<footer>nflverse 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (touched once) · Kalshi NFL tape 2026-09-15 → 10-09 · all CIs are game-level block bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>{barChart(document.getElementById('b'),['MLP features','LightGBM','SIGReg z','untrained z','collapsed z'],[{"name": "test log loss", "color": "accent", "vals": [0.4466, 0.4481, 0.459, 0.4626, 0.4647]}],{ymin:0.44,ymax:0.47,yfmt:v=>v.toFixed(3)});}</script>
+</body></html>

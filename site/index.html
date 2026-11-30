@@ -1,0 +1,34 @@
+<title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><a class="l" href="index.html" aria-current="page">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="jepa.html">Collapse</a><a class="l" href="football.html">Win probability</a><a class="l" href="counterfactuals.html">Counterfactuals</a><a class="l" href="limits.html">Limits</a></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">NFL play-by-play · JEPA world model · quant club study</div>
+<h1>A JEPA world model of NFL games, and why hand features still win</h1>
+<p class="lede">Self-supervised pretraining on 1.27M plays, four anti-collapse methods, and an honest test against simple win-probability models.</p></header>
+<div class="stats">
+ <div class="stat"><div class="v">0.4466</div><div class="k">best test log loss (2024–25): a small MLP on 19 hand-built pre-snap features</div></div>
+ <div class="stat"><div class="v">0.4590</div><div class="k">best JEPA latent, linear probe (SIGReg, 3 seeds). Significantly worse</div></div>
+ <div class="stat"><div class="v neg">0.4647</div><div class="k">collapsed JEPA (no regulariser): worse than an untrained encoder (0.4626)</div></div>
+ <div class="stat"><div class="v">−31 vs +14</div><div class="k">Lynch-run ΔWP (pts) from two equally valid models: the counterfactual is not identified</div></div>
+</div>
+<h2>The short version</h2>
+<p>Each NFL game is a sequence of play tokens: the pre-snap state plus what happened on the previous play. A causal transformer encodes the game so far, and a predictor learns to forecast the <b>latent</b> state 1 to 32 plays ahead. That makes it a JEPA world model. We then ask two questions: does the representation stay healthy, and is it useful for win probability?</p>
+<p><b>Collapse is real, and it comes in two shapes.</b> With no regulariser, the prediction loss goes to ~0 while the latent shrinks 5× and becomes <i>worse than an untrained network</i> on every seed. SIGReg at low strength collapses differently: the spread stays healthy but the effective rank drops to 15 of 256. Per-dimension std catches the first failure and RankMe the second. You need both. EMA, VICReg and SIGReg all prevent collapse, but their ranking flips between validation and test.</p>
+<p><b>For win probability, simple wins.</b> A 2-layer MLP on 19 hand-built features (score, clock, field position, down and distance, timeouts, the Vegas line) beats LightGBM and every JEPA latent on 2024–25. The gap is the representation, not the readout: under an equally tuned nonlinear readout, pretrained latents are worse than an untrained encoder. Our leading hypothesis is that the latent memorises team identity that goes stale.</p>
+<p><b>Counterfactuals need agreement before they mean anything.</b> Two action-conditioned models that pass the same validation give opposite answers for "what if Lynch had run it?"</p>
+<div class="pending">Round 2 is running: identity-drift ablations, a stochastic (mixture-density) predictor, an end-to-end supervised transformer, a margin-distribution label, and a no-Vegas Kalshi backtest. These pages will be updated with the results.</div>
+<h2>Pages</h2>
+<div class="pages">
+ <a href="data.html"><div class="t">Data</div><div class="d">nflverse coverage by season and field; the Kalshi NFL extract by market type and game.</div></a>
+ <a href="jepa.html"><div class="t">Collapse</div><div class="d">Four anti-collapse methods, strength sweeps, 3 seeds, horizon and context ablations.</div></a>
+ <a href="football.html"><div class="t">Win probability</div><div class="d">Baselines, the single test evaluation, linear vs nonlinear readouts.</div></a>
+ <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Action-conditioned prediction, validation, and the Super Bowl XLIX goal-line call.</div></a>
+ <a href="limits.html"><div class="t">Limits</div><div class="d">What these results do and don't show, and what's next.</div></a>
+</div>
+<footer>nflverse 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (touched once) · Kalshi NFL tape 2026-09-15 → 10-09 · all CIs are game-level block bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>{}</script>

@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><a class="l" href="index.html">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="jepa.html">Collapse</a><a class="l" href="football.html">Win probability</a><a class="l" href="counterfactuals.html">Counterfactuals</a><a class="l" href="limits.html" aria-current="page">Limits</a></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">Limits and next steps</div><h1>What this does and doesn't show</h1></header>
+<h2>Protocol</h2>
+<ul><li>Splits are by season. Test seasons were evaluated once per frozen configuration. Every run is logged, including failures (docs/RESULTS.md R1–R10).</li>
+<li>Player and team vocabularies come from training seasons only. No end-of-play fields enter a pre-snap token, and nflfastR model outputs are on an enforced forbidden-input list.</li>
+<li>CIs resample whole games, because plays share a label.</li></ul>
+<h2>Caveats</h2>
+<ul><li>Validation is 285 games. Differences under ~0.005 log loss between working methods are inside its noise, and the method ranking flipped on test.</li>
+<li>Counterfactuals are model predictions, not causal estimates. Play calls are confounded with information the data lacks.</li>
+<li>The Vegas spread is an input to the feature models. The no-Vegas variant is the primary model for any trading claim.</li>
+<li>Single-seed results (horizon, players, actions, readout checks) are exploratory.</li></ul>
+<h2>Round 2 (running)</h2>
+<ul><li><b>Identity drift:</b> JEPA without team or player embeddings, and a 2013–2022 recency retrain.</li>
+<li><b>Deep baseline:</b> the same transformer trained end-to-end on the win label, 3 seeds.</li>
+<li><b>Stochastic predictor:</b> 8-component mixture density, 3 seeds, seed agreement required.</li>
+<li><b>Margin label:</b> predict the full final-margin distribution, P(win) = P(margin &gt; 0).</li>
+<li><b>Kalshi:</b> model vs market calibration on 49 in-game games, and a hold-to-settlement backtest tuned on weeks 2–3 and tested once on weeks 4–5, with and without Vegas inputs.</li></ul>
+<h2>Cost</h2><p>Colab ≈ 8 compute units; Azure ≈ $7–8 (VM torn down). Data lives in Azure and Google Drive.</p>
+<footer>nflverse 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (touched once) · Kalshi NFL tape 2026-09-15 → 10-09 · all CIs are game-level block bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>{}</script>
+</body></html>
