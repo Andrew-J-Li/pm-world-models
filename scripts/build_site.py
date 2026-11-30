@@ -113,7 +113,7 @@ def hrows(rows, ref, cap):
         clip = " clip" if d > cap else ""
         out.append(f'<div class="hr"><div class="lab">{lab}<small>{sub}</small></div><div class="track">'
                    f'<div class="bar {cls}{clip}" style="width:{max(w, 0.6):.1f}%"></div></div>'
-                   f'<div class="val">{v:.4f} <span class="muted">{d:+.4f} · {math.exp(-v):.1%}</span></div></div>')
+                   f'<div class="val">{v:.4f}<small class="muted">{d:+.4f} · p {math.exp(-v):.1%}</small></div></div>')
     return '<div class="hrows">' + "".join(out) + "</div>"
 
 
@@ -430,6 +430,7 @@ def main():
         body += ("<h3>Does it help, and does carrying it over the offseason matter?</h3>"
                  "<p>The S5 v2 transformer with no market inputs, 3 seeds, validation 2023 (lower is better). Same training for every row (ladder round 9).</p>"
                  + table(["team/QB state", "seeds", "mean", "Δ vs none"], rows_l, hl=(1,))
+                 + "<p><b>What the reset rows are.</b> Each is a separately <i>retrained</i> model whose features were rebuilt with zero offseason carryover: every team's rating (and, in the last row, every QB's) starts each September at the league average and is learned from that season's games only. They are not the carried-over model fed average values at prediction time (D62, D72).</p>"
                  + "<p><b>Reading it.</b> Current strength helps (−0.004). Carrying it over the offseason is essential: resetting to the league average each September is <i>worse than having no state at all</i>, because early-season estimates from a handful of games are noise without the prior. Validation only; the test set is scored once at the end.</p>"
                  + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas{,_state,_state_resetteam,_state_resetall}_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, D62)"))
     page("fundamentals.html", body, script_f)
@@ -649,7 +650,7 @@ def main():
 
     # ================= win probability
     # class = Vegas usage: "v" uses the pregame spread/total (JEPA tokens include them), "nv" doesn't
-    rows_wp = [(mcard("nflfastR Vegas WP", "nflfastr_vegas"), "external model · training seasons unverified", vegas["log_loss"], "v"),
+    rows_wp = [(mcard("nflfastR Vegas WP", "nflfastr_vegas"), "external model · first released 2021, very likely out of sample", vegas["log_loss"], "v"),
                (mcard("MLP · 19 features", "mlp_vegas"), "ours · best", mlp_feat["log_loss"], "v"),
                (mcard("LightGBM · 19 features", "lgbm"), "ours", m_r1["lightgbm"]["log_loss"], "v"),
                (mcard("logistic regression", "logreg"), "ours", m_b["logreg"]["log_loss"], "v"),
@@ -688,6 +689,7 @@ def main():
         ac = mk.get("candle_approximation_check", {})
         market_html = ("<h2>Markets as win-probability models</h2>"
                        "<p>Market prices scored exactly like the models: the home team's price at each snap against the final result. "
+                       "<b>Timing rule:</b> each play gets the last market observation at or before its snap (a quote, or a 1-minute candle that has <i>ended</i>), at most 60–120 s old. Checked on the exact Kalshi tape: scoring the mid at the snap or 1, 5 or 30 s before it gives log loss 0.5457 / 0.5457 / 0.5456 / 0.5460, so no post-snap information leaks in (D72). "
                        "This needs games with market data, so these tables use <b>different plays</b> from the 2024–25 table above and are not comparable to it.</p>"
                        "<h3>2025 season (part of the test set)</h3>" + mtable("2025_all_sources")
                        + "<h3>2026 weeks 2–5: captured Kalshi bid/ask vs candlesticks</h3>" + mtable("2026_tape_vs_candle_vs_models")
@@ -711,7 +713,7 @@ def main():
     nomarket_val_html = ("<h2>No market inputs: where the models stand on validation</h2>"
                          "<p>Under the no-market rule (D58) every model is selected on 2023 only; none of these has been scored on test. The plain MLP on the no-market hand features scores <b>0.4723</b> on the same validation season. One pre-registered test of three final candidates (best simple, best sequence model, best JEPA) comes at the end (D71).</p>"
                          + table(["model (no market inputs)", "val per seed", "mean"], _lr)
-                         + "<p><b>Reading it.</b> Knowing who is playing helps; resetting it each season hurts more than it helps. Within-game history does not: seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
+                         + "<p><b>Reading it.</b> Knowing who is playing helps. The reset rows are retrained models whose ratings restart at league average each September (not an inference-time ablation); that hurts more than having no ratings, because early-season ratings from one or two games are noise. Within-game history does not: seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
                          + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, R27)")) if _lr else ""
     body = head("Win probability · test 2024–25, evaluated once", "With market inputs, every model trails the Vegas-anchored reference",
                 "Same 90,913 plays and 569 games for every row. The label is always the real result.") + LLNOTE
@@ -779,6 +781,7 @@ def main():
                  + '<div class="legend"><span><i class="sw" style="background:var(--ink)"></i>benchmark (nonlinear, situation ± formation)</span><span><i class="sw" style="background:var(--c3)"></i>our latents, linear probe</span><span><i class="sw v"></i>raw state, linear probe</span><span><i class="sw" style="background:var(--neg)"></i>base rate</span></div>'
                  + "<figure>" + hrows(pc_rows, ref_pc, 0.15) + "<figcaption>Log loss on pass vs run (lower is better), its gap above the best benchmark, and the typical probability each model gave to the call that was actually made. Accuracy is shown where it was measured.</figcaption></figure>" + LLNOTE)
         body += """<p><b>How to read it.</b> Always guessing the league-wide pass share gives the bottom bar. A linear probe on the 16 pre-snap numbers recovers part of the call (3rd-and-8 is a pass; 1st-and-goal with a late lead is a run). A linear probe on our latents does a bit better because the encoder also carries the previous play. A <b>nonlinear</b> model on the same situation matches nflfastR's dedicated model at about 70% accuracy, and seeing the formation before the snap adds about 3 points.</p>
+<p><b>What "shotgun" and "no-huddle" are.</b> Both are visible to everyone before the snap, so they are legal inputs. <i>Shotgun</i>: the quarterback lines up about five yards behind the center and takes a long snap, instead of standing directly under the center. It gives him time to read the defense, so teams pass far more often from it: in 2023, 69% of shotgun snaps were passes vs 29% under center (25,615 vs 9,859 run/pass snaps). <i>No-huddle</i>: the offense skips the huddle and lines up straight away, usually to hurry (two-minute drill) or to stop the defense substituting. It also leans toward passing: 68% passes vs 57% with a huddle (3,213 no-huddle snaps in 2023). In nflverse both are flags on each play.</p>
 <p><b>So the call is predictable to about 70%, and our linear probe understates it.</b> Our probes are linear on purpose (they test what is <i>linearly</i> readable), while pass vs run depends on the situation very nonlinearly. Teams also mix their calls deliberately, so even good models stop around 70–72%. Next: a nonlinear probe on the latents, and pre-snap formation as an input.</p>
 <p><b>The untrained control is as good as the trained EMA JEPA.</b> The previous play rides along in every token, so the extra information is in the inputs, not learned. SIGReg loses some of it. Same pattern as for win probability.</p>"""
 
@@ -877,15 +880,17 @@ def main():
 <h2>Known shortfalls</h2>
 <ul><li><b>The test set has been looked at before.</b> Baselines and several earlier models (R7, R10, R16, R19, R22 and the first team-state test) were scored on 2024–25. All current selection uses validation only, and the final comparison is pre-registered (D71), but the test is not untouched.</li>
 <li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; a size sweep is running (D70).</li>
+<li><b>Single-season validation is noisy.</b> 285 games in 2023 give a paired standard error of about 0.003, so most ladder differences are 1–2 SE. Final selection moves to four rolling folds (D72).</li>
 <li><b>Team/QB state is a validation result.</b> An earlier test of team/QB state (before the current-state redesign) did not confirm a gain, so the ladder improvement is unconfirmed until the final test.</li>
 <li><b>Small market samples.</b> 49 games of exact Kalshi bid/ask; 177–278 games of 1-minute candles. Candles were validated against the exact tape (0.77¢ mean gap).</li>
 <li><b>Counterfactuals are model-dependent,</b> use models with team/player identity and market inputs, and cannot account for defensive looks the model doesn't see.</li>
-<li><b>nflfastR's training seasons are unverified,</b> so its WP is an external reference, not a clean held-out competitor.</li>
+<li><b>nflfastR's WP models</b> were first committed on 2021-02-05 (nflverse/fastrmodels); later commits (2022–2025) are labelled re-exports for xgboost compatibility. So 2024–26 are very likely out of sample for it, though we have not byte-verified the weights.</li>
 <li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
 <ul><li>Finish rounds 11–14: injury state, penalty/play-call extras, smaller models, JEPA + team/QB state.</li>
-<li>Choose the three candidates on validation and run the single Holm-corrected test (D71).</li>
+<li><b>Selection on rolling validation (D72):</b> the 2023-only results are screening. Shortlisted models are refit on four blocked folds (validate on 2020, 2021, 2022, 2023; train on everything before), about 1,100 validation games instead of 285, because a 2023-only gain of 0.004 is only ~1.4 standard errors.</li>
+<li>Run the single Holm-corrected test of the three candidates on 2024–25 (D71), and score the same frozen models on <b>2026 weeks 1–12</b> as a prospective check: 2026 has never been used to fit or select anything.</li>
 <li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""

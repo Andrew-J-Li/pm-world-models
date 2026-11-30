@@ -76,7 +76,7 @@ svg .zero { stroke: var(--muted); stroke-dasharray: 3 3; }
 img.fig { width: 100%; border: 1px solid var(--rule); border-radius: 6px; }
 footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
 .hrows { display: grid; gap: 10px; font-size: 14px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 16px 18px; overflow: hidden; }
-.hr { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 10.5em; gap: 14px; align-items: center; }
+.hr { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 9em; gap: 14px; align-items: center; }
 .hr .lab small { display: block; color: var(--muted); font-size: 12px; }
 .hr .track { height: 14px; background: var(--tint); border-radius: 2px; }
 .hr .bar { height: 100%; border-radius: 2px; background: var(--accent); }
@@ -84,11 +84,12 @@ footer { margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--rule);
 .hr .bar.jepa { background: var(--c3); }
 .hr .bar.bad { background: var(--neg); }
 .hr .bar.clip { background-image: repeating-linear-gradient(90deg, transparent 0 8px, #fff 8px 10px) !important; }
-.hr .val { font-family: var(--mono); font-size: 13px; text-align: right; white-space: nowrap; }
-.hrows .axis { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 10.5em; gap: 14px; color: var(--muted); font-size: 12px; }
+.hr .val { font-family: var(--mono); font-size: 13px; text-align: right; white-space: nowrap; line-height: 1.25; }
+.hr .val small { display: block; font-size: 11px; }
+.hrows .axis { display: grid; grid-template-columns: minmax(9em, 16em) minmax(0, 1fr) 9em; gap: 14px; color: var(--muted); font-size: 12px; }
 .hrows .axis span:nth-child(2) { display: flex; justify-content: space-between; }
 @media (max-width: 600px) {
-  .hr { grid-template-columns: minmax(0, 1fr) 6em; grid-template-areas: "lab val" "track track"; gap: 4px 8px; }
+  .hr { grid-template-columns: minmax(0, 1fr) 8em; grid-template-areas: "lab val" "track track"; gap: 4px 8px; }
   .hr .lab { grid-area: lab; } .hr .val { grid-area: val; } .hr .track { grid-area: track; }
   .hrows .axis { display: none; }
 }
