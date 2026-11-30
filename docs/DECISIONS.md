@@ -414,3 +414,20 @@ average, not current strength. Replacement, **S7 (pre-registered)**:
     part of the 0.036 Vegas gap.
   - *Secondary:* with-Vegas MLP + state vs with-Vegas MLP (expected ≈ 0), and the
     transformer with state vectors replacing ID embeddings (after round 3).
+
+**D50. Interpretability ("does the JEPA understand football?") — exploratory,
+descriptive, 2023.** Encoders: EMA m=0.996 s0, EMA no-IDs s0, untrained (control).
+Probes fit on 2016–2022 tokens, read on 2023.
+(1) Field-value sweep: move the ball in the current token of real 1st-and-10 snaps
+(Q1–Q3, |diff| ≤ 7), read the probe WP; compare to the empirical win rate by yard line.
+(2) Drive-outcome probe (TD/FG/none, labels from fixed_drive_result) as a yard line ×
+down grid vs empirical frequencies.
+(3) Play-call anticipation: probe z_t → play t is a pass (the call is not in token t), vs a
+raw-state probe and actual rates by down × distance.
+(4) |corr| of the top-8 PCs with football variables.
+Interpretation limits: the field sweep edits one token while history stays fixed
+(off-distribution); a linear probe shows decodability, not causal use.
+
+**D51. S8 (proposed, not started): richer play-call tokens.** Previous-play formation,
+personnel, shotgun/no-huddle, play action, motion, RPO, screen, blitzers (2016+/2022+, with an
+availability flag) in tokens and in the action predictor. Research-only (absent in 2026).
