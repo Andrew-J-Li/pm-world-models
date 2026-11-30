@@ -727,3 +727,31 @@ Re-aligned on the end of the play (`results/eval/kalshi_reprice_1s.json`,
 - About half the move is priced within 2–3 s, and ~70% within 4 s.
 - On long TDs, much of the move happens before the score, during the run.
 - The "2–4 s reaction lag" in R25 is withdrawn. The site text is replaced.
+
+## R27 — History ablation (D67): attending to earlier plays isn't needed
+
+Same inputs and training as rung 3A (no market, team/QB state with ⅔ carryover, multitask,
+flip, D65 schedule); only the sequence encoder changes. Val 2023, 3 seeds,
+`results/eval/ladder_v2_s*_mt_flip_novegas_state{_win0,_win1,_win4,_win16,_gru,}_cos.json`.
+
+Causality check (`scripts/check_causal.py`): passed. Future leak is 0 for every encoder;
+window models have 0 sensitivity to tokens outside their window.
+
+| encoder | sees | seeds | mean |
+|---|---|---|---|
+| window MLP k=0 | this play only | 0.4660 / 0.4625 / 0.4644 | 0.4643 |
+| window MLP k=1 | + previous play | 0.4642 / 0.4610 / 0.4625 | **0.4626** |
+| window MLP k=4 | + last 4 | 0.4628 / 0.4658 / 0.4630 | 0.4639 |
+| window MLP k=16 | + last 16 | 0.4677 / 0.4692 / 0.4656 | 0.4675 |
+| GRU, 2 layers | whole game | 0.4643 / 0.4629 / 0.4623 | 0.4632 |
+| transformer (rung 3A) | whole game | 0.4633 / 0.4697 / 0.4621 | 0.4650 |
+
+**Findings:**
+- A model that sees only the current token (its pre-snap state plus the previous play's
+  outcome, plus team/QB state) is within 0.001 of the transformer.
+- All encoders sit within 0.005 of each other.
+- A long window (k = 16) is slightly worse: more inputs to overfit.
+- Within-game history adds nothing measurable to win probability beyond the current state.
+  This is consistent with R22: the JEPA ≈ untrained encoder.
+
+The D71 candidate decision waits for round 13's size sweep.

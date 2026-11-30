@@ -191,6 +191,64 @@ def build(ctx):
                       "inputs": "Play-token sequence.", "training": "6,404 games, 1999–2022.", "code": "<code>scripts/train_sup.py</code>",
                       "config": [("Seeds", ", ".join(k.split("_")[1][1:] for k in ks))],
                       "results": [("Test log loss per seed", ", ".join(f4(x) for x in v), "R15"), ("Features MLP on same plays", "0.4473", "R15")]})
+
+    # ---- no-market JEPAs (D58), 3 seeds, tuned-MLP readout (R22)
+    nm = jl(f"{R}/eval/mlp_probe_grid_nomarket.json") or {"ckpts": {}}
+    def nm_res(tags):
+        rows = [nm["ckpts"].get(t) for t in tags]
+        rows = [r for r in rows if r]
+        if not rows:
+            return []
+        out = [("Tuned-MLP readout, val 2023, per seed", ", ".join(f4(r["val"]["mlp_z"]) for r in rows), "R22")]
+        if all(r.get("test") for r in rows):
+            out.append(("Tuned-MLP readout, test 2024–25, per seed", ", ".join(f4(r["test"]["models"]["mlp_z"]["log_loss"]) for r in rows), "R22"))
+            out.append(("No-market features MLP on the same plays (val / test)", f'{f4(rows[0]["val"]["mlp_features"])} / {f4(rows[0]["test"]["models"]["mlp_features"]["log_loss"])}', "R22"))
+        return out
+    for cid, name, pat, summ in (
+            ("jepa_ema_nomarket", "JEPA latent, EMA, no IDs, no market", "ema_s{}_noplay_noteam_novegas_lam1.0_m0.996",
+             "The current JEPA: EMA anti-collapse, no team/player identity, spread/total zeroed (D58). Roughly ties an untrained encoder."),
+            ("jepa_sigreg_nomarket", "JEPA latent, SIGReg, no IDs, no market", "sigreg_s{}_noplay_noteam_novegas_lam1.0",
+             "SIGReg anti-collapse, no identity, no market inputs. Worse than untrained on 3/3 seeds with the tuned readout.")):
+        tags = [pat.format(i) for i in range(3)]
+        c = jepa_card(cid, name, tags, summ, nm_res(tags))
+        if c:
+            cards.append(c)
+    c = jepa_card("jepa_untrained_nomarket", "JEPA latent, untrained, no market (control)", ["rand_init_nomarket"],
+                  "Same architecture with random weights and no market inputs: the bar any pretraining must beat.", nm_res(["rand_init_nomarket"]))
+    if c:
+        cards.append(c)
+
+    # ---- S5 v2 ladder (D59, D62, D65): one card per arm, val 2023 only (R24)
+    S5 = ("Causal transformer over plays, 4 layers × 256 wide, 4 heads, dropout 0.3, + a learned home/away flip-flag embedding. "
+          "Heads: home win (BCE at every token), final margin (81 classes), next-play yards (7 bins) and turnover/TD/FG events (multitask). ")
+    arms = [("s5_base", "S5 v2 transformer · no market, no team state", "", "Ladder rung 1."),
+            ("s5_clock", "S5 v2 transformer · + clock features", "_clock", "Ladder rung 2 (not adopted: no gain)."),
+            ("s5_state", "S5 v2 transformer · + team/QB state, ⅔ carryover", "_state", "Ladder rung 3A: the current best no-market model on validation (SOTA candidate)."),
+            ("s5_state_resetteam", "S5 v2 transformer · team state reset each season", "_state_resetteam", "Carryover variant B (D62)."),
+            ("s5_state_resetall", "S5 v2 transformer · team + QB state reset each season", "_state_resetall", "Carryover variant C (D62)."),
+            ("s5_jepa_init", "S5 v2 transformer · rung 3A initialised from the no-market EMA JEPA", "_init_state", "Ladder rung 4 (not adopted: ties rung 3A).")]
+    for cid, name, arm, summ in arms:
+        runs = [jl(f"{R}/eval/ladder_v2_s{i}_mt_flip_novegas{arm}_cos.json") for i in range(3)]
+        runs = [r for r in runs if r]
+        if not runs:
+            continue
+        inp = "Play-token sequence, spread/total zeroed (D58)"
+        if "state" in arm:
+            inp += "; + per-play current team/QB state: Elo difference, 8 team-rate differences, 4 QB differences, QB-known flag, clock features"
+            inp += {"_state": " (⅔ offseason carryover)", "_state_resetteam": " (team ratings reset to league average each season)",
+                    "_state_resetall": " (team and QB reset each season)", "_init_state": " (⅔ carryover)"}.get(arm, "")
+        elif arm == "_clock":
+            inp += "; + clock-stopped proxy features"
+        cards.append({"id": cid, "name": name, "kind": "Deep supervised (sequence)", "summary": summ,
+                      "arch": S5 + ("Encoder initialised from <code>ema_s{seed}_noplay_noteam_novegas_lam1.0_m0.996</code>, lr 1e-4." if "init" in arm else ""),
+                      "inputs": inp + ".",
+                      "training": "1999–2022 (6,404 games); home/away flip augmentation p=0.5; AdamW 3e-4, cosine decay over 30 epochs, early stopping on 2023 with patience 8 (D65); about 3.2M parameters used.",
+                      "code": "<code>scripts/train_sup2.py</code>, <code>scripts/build_state_seq.py</code>, <code>nflwm/strength.py</code>",
+                      "config": [("Seeds", ", ".join(str(r["args"]["seed"]) for r in runs)),
+                                 ("Epochs run", ", ".join(str(len(r["train_log"])) for r in runs))],
+                      "results": [("Validation 2023 log loss per seed (best epoch)", ", ".join(f4(r["best_val_ll"]) for r in runs), "R24"),
+                                  ("Mean", f4(st.mean(r["best_val_ll"] for r in runs)), "R24"),
+                                  ("Test", "not yet scored: one pre-registered test at the end (D71)", "D71")]})
     return cards
 
 
