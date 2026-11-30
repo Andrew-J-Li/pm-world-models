@@ -246,6 +246,20 @@ def main():
 <li><b>Kalshi tape → NFL extract.</b> The collector's "football" folders held every sport. NFL series were filtered on Azure, split by market type, and kept byte-identical: 1,195 source hours, 13,524 output files, 0 failures.</li>
 <li><b>Extract → moneyline quote series.</b> Last home-team yes bid/ask per second for the 49 in-window games: 3.34M quote-seconds across 98 tickers.</li>
 </ol>
+<h2>Data augmentation: home/away flip</h2>
+<p>Every token is written from the <b>home team's</b> perspective, so a model could learn "home" as a shortcut and see each game from only one side. The flip augmentation shows each training game from the other side half the time. It is used only by the supervised transformer (S5 v2, <code>--flip</code>), not by the JEPA or the MLP baselines. Code: <code>scripts/train_sup2.py</code>, <code>flip()</code>.</p>
+<ol class="steps">
+<li><b>Which games:</b> each game in a training batch is flipped independently with probability 0.5, re-drawn every epoch. Validation and test are never flipped.</li>
+<li><b>What changes when a game is flipped</b> (every token of that game):
+  <ul><li><b>Negated:</b> score margin, pregame spread (when present), the margin target.</li>
+  <li><b>Complemented (x → 1 − x):</b> possession (home has the ball), field position (the field is mirrored: yards from the "home" end zone become yards from the other one), and which team receives the 2nd-half kickoff.</li>
+  <li><b>Swapped:</b> home and away timeouts.</li>
+  <li><b>Label:</b> home win becomes away win (y → 1 − y).</li>
+  <li><b>Team/QB state</b> (ladder rung 3): every home-minus-away difference (Elo difference, team rate differences, QB differences) changes sign. Symmetric features (clock features, QB-available flag) are unchanged.</li></ul></li>
+<li><b>What does not change:</b> clock, quarter, down, distance, goal-to-go, the total, and the previous play's outcome (yards, turnover, play type), which are already written from the offense's point of view.</li>
+<li><b>Home-field advantage is kept:</b> a learned flip-flag embedding (2 × 256) is added to the encoder output, so the model knows whether the "home" team in the input is really home, and can still learn the home edge.</li>
+</ol>
+<p class="muted">Why: it doubles the effective number of distinct game trajectories and forces the model to treat both teams symmetrically, except for the explicit home-field flag. Caveat: the team-state differences are standardised before flipping. Negating a standardised value is exact only if the feature's training mean is 0. Home-minus-away differences have means near 0 by construction, but the exact means are not shown here.</p>
 <h2>Kalshi NFL extract by market type</h2>
 {table(["market type", "markets", "trades", "notional", "median spread ($)"], krows, hl=(0,))}{src("<code>docs/data_profile/kalshi/summary.json</code> (<code>scripts/summarize_kalshi_nfl.py</code>)")}
 <h2>Does nflverse's play clock line up with Kalshi?</h2>
