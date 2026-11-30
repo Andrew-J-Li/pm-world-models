@@ -536,3 +536,27 @@ early-season reliance on last year. Not queued pending the user's call.
 - No market-based preseason estimates (win totals, futures) per D58.
 - 3 seeds each, val-only; decided by 3-seed mean val log loss (2023). Also reported: val
   log loss on weeks 1–4 (where carryover should matter most) and weeks 5+.
+
+**D63. Markets as win-probability models (user request), pre-registered.** Three sources,
+never pooled, each labeled by provenance:
+- **Kalshi bid/ask (tape):** exact best bid/ask from our captured feed. 49 games, 2026
+  weeks 2–5. Mid at the last quote at or before the snap (age ≤ 120 s).
+- **Kalshi candlesticks (approximate):** public `/historical/markets/{ticker}/candlesticks`
+  1-minute bars. Mid = (yes_bid.close + yes_ask.close)/2 of the last bar that **ended
+  at or before** the snap. Staleness ≤ 60 s by construction. Covers the 2025 season
+  (incl. playoffs) and 2026 through ~week 13; preseason excluded.
+- **Polymarket price history (approximate):** CLOB `prices-history` (fidelity 1 min) for
+  the game's moneyline market (event slug `nfl-{away}-{home}-{date}`). Polymarket's price
+  series, not a bid/ask quote. Last point ≤ snap, age ≤ 120 s.
+
+**Approximation check:** on the 49 tape games, report mean |candle mid − tape mid|, and
+the log-loss difference between candle and tape mids on identical plays.
+
+**Evaluation:** home-win log loss / Brier / ECE, ties dropped, game-bootstrap CIs.
+- (a) **2025 season** (part of our test set): Kalshi candles and Polymarket vs our models
+  (no-market MLP = primary; with-market MLP) and nflfastR WP / Vegas WP, on identical
+  plays where every source has a valid price.
+- (b) **2026 weeks 2–5:** the same plus Kalshi tape bid/ask.
+- Our models are the frozen D37/R10/R18 configs (trained 1999–2022, early stop 2023), not
+  refit. Market rows are added to the win-probability page as a separate,
+  source-labeled table; they are not merged into the 2024–25 table (different plays).
