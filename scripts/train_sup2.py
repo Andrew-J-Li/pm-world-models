@@ -64,10 +64,10 @@ def game_margins(seasons):
 
 
 class V2(nn.Module):
-    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0):
+    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0):
         super().__init__()
         self.enc = PlayEncoder(n_players, n_teams, 256, 4, 4, use_players=False, use_teams=False, dropout=0.3,
-                               no_vegas=no_vegas, n_extra=n_extra)
+                               no_vegas=no_vegas, n_extra=n_extra, arch=arch, window=window)
         self.flip_emb = nn.Embedding(2, 256)
         nn.init.normal_(self.flip_emb.weight, std=0.02)
         self.win = nn.Linear(256, 1)
@@ -156,6 +156,8 @@ def main():
     ap.add_argument("--patience", type=int, default=3)
     ap.add_argument("--cosine", action="store_true", help="D65: cosine LR decay over max_epochs (stabilises noisy val)")
     ap.add_argument("--tag_suffix", default="")
+    ap.add_argument("--arch", default="tf", choices=["tf", "window", "gru"], help="D67 history ablation")
+    ap.add_argument("--window", type=int, default=0)
     ap.add_argument("--multitask", action="store_true")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--no_vegas", action="store_true")
@@ -167,7 +169,7 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{args.tag_suffix}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{args.tag_suffix}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -192,7 +194,7 @@ def main():
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
-    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra).to(dev)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window).to(dev)
     if args.init_jepa:
         sd = torch.load(f"{ROOT}/results/jepa/{args.init_jepa}.pt", map_location=dev)
         enc = {k[4:]: v for k, v in sd.items() if k.startswith("enc.")}

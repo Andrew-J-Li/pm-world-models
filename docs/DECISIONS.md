@@ -584,3 +584,16 @@ question: could the +30 s value include the try's or kickoff's price move? Scrip
 pbp they carry stale timestamps ~50 s earlier, so 4% of consecutive plays look like they
 went backwards in time). A TD contributes at lag L only if L < its gap to the next snap.
 The site chart stops before the shortest gap.
+
+**D67. Does attending to earlier plays matter? (history ablation).** Same inputs and
+training as ladder rung 3A (no market, current state with carryover, multitask, flip, D65
+schedule). Only the sequence encoder changes (`PlayEncoder(arch=...)`):
+- window MLP on the last k+1 tokens, k ∈ {0, 1, 4, 16}; k = 0 sees this play only
+- a 2-layer GRU
+- the causal transformer (round 9's `_cos` rung 3A)
+
+3 seeds each, val only. Before training, `scripts/check_causal.py` verifies that no encoder
+reads future tokens and that the window MLP cannot see beyond its window.
+
+Reading: if k = 0 ties the transformer, within-game history adds nothing to win
+probability beyond the current state. (Queued as round 10, `scripts/colab_round10.ps1`.)

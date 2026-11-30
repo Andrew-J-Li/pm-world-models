@@ -26,8 +26,11 @@ class PlayEncoder(nn.Module):
     """Causal transformer: token t = state_t + outcome/players of play t-1 + teams."""
 
     def __init__(self, n_players, n_teams, d=256, layers=4, heads=4, max_len=224,
-                 use_players=True, dropout=0.1, use_teams=True, no_vegas=False, n_extra=0):
+                 use_players=True, dropout=0.1, use_teams=True, no_vegas=False, n_extra=0, arch="tf", window=0):
         super().__init__()
+        # D67 history ablation: "tf" = causal transformer (default); "window" = MLP on the last
+        # window+1 tokens (window=0: this play only, no history); "gru" = 2-layer GRU over the game
+        self.arch, self.window = arch, window
         self.use_players, self.use_teams = use_players, use_teams
         # D58: no market information. Spread/total columns are zeroed inside the encoder,
         # so every script that loads a no-Vegas checkpoint feeds it exactly its training inputs
@@ -50,7 +53,15 @@ class PlayEncoder(nn.Module):
         self.e_pos = nn.Embedding(max_len, d)
         layer = nn.TransformerEncoderLayer(d, heads, 4 * d, dropout, batch_first=True,
                                            norm_first=True, activation="gelu")
-        self.tf = nn.TransformerEncoder(layer, layers)
+        if arch == "tf":
+            self.tf = nn.TransformerEncoder(layer, layers)
+        elif arch == "window":
+            self.win_mlp = nn.Sequential(nn.Linear((window + 1) * d, 4 * d), nn.GELU(), nn.Dropout(dropout),
+                                         nn.Linear(4 * d, d), nn.GELU(), nn.Dropout(dropout), nn.Linear(d, d))
+        elif arch == "gru":
+            self.gru = nn.GRU(d, d, num_layers=2, batch_first=True, dropout=dropout)
+        else:
+            raise ValueError(arch)
         self.norm = nn.LayerNorm(d)
         self.register_buffer("causal", torch.triu(torch.ones(max_len, max_len, dtype=torch.bool), 1))
         for m in self.modules():  # GPT-style small init so embeddings don't swamp the state signal
@@ -72,7 +83,14 @@ class PlayEncoder(nn.Module):
             x = x + self.e_player(b["prev_players"]).sum(-2)
         T = x.shape[1]
         x = x + self.e_pos(torch.arange(T, device=x.device))[None]
-        h = self.tf(x, mask=self.causal[:T, :T], src_key_padding_mask=~b["mask"], is_causal=True)
+        if self.arch == "tf":
+            h = self.tf(x, mask=self.causal[:T, :T], src_key_padding_mask=~b["mask"], is_causal=True)
+        elif self.arch == "window":  # causal by construction: token t sees only tokens t-window..t
+            x = x * b["mask"][..., None]
+            lags = [x] + [nn.functional.pad(x, (0, 0, j, 0))[:, :T] for j in range(1, self.window + 1)]
+            h = self.win_mlp(torch.cat(lags, -1))
+        else:  # GRU is causal; padding sits at the end of each game so it can't affect earlier plays
+            h, _ = self.gru(x)
         return self.norm(h)
 
 

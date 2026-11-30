@@ -246,6 +246,15 @@ def main():
 <li><b>Kalshi tape → NFL extract.</b> The collector's "football" folders held every sport. NFL series were filtered on Azure, split by market type, and kept byte-identical: 1,195 source hours, 13,524 output files, 0 failures.</li>
 <li><b>Extract → moneyline quote series.</b> Last home-team yes bid/ask per second for the 49 in-window games: 3.34M quote-seconds across 98 tickers.</li>
 </ol>
+<h2>Injuries</h2>
+<p><b>Play-by-play has no structured injury fields.</b> Injuries appear only as text in the play description. In 2026 (178 games) about 5 plays per game mention an injury, in two forms:</p>
+<ul><li><i>"LAC-99-J.Caldwell was injured during the play."</i></li>
+<li><i>"** Injury Update: LAC-20-C.Hart has returned to the game."</i> (421 return/ruled-out updates)</li></ul>
+<p><b>What the models use:</b></p>
+<ul><li><b>In-game:</b> a single 0/1 flag on the previous play's outcome ("someone was injured on the last play"; <code>nflwm/seq.py</code>, regex on the description). The model is not told who was hurt, their position, or whether they came back.</li>
+<li><b>Pregame:</b> the QB state follows the quarterback who actually starts. A backup starting because of injury brings his own (usually weaker) state, which captures the largest injury effect. Team ratings are not adjusted for other missing players.</li>
+<li><b>Not used:</b> nflverse's weekly injury reports (out / doubtful / questionable). Practice and game-status reports are a possible pregame input; they are published before kickoff, so they would be legal.</li></ul>
+<p class="muted">The most valuable in-game signal would be "the starting QB has left the game". It can be read without parsing injury text: the passer on later dropbacks is a different player. Not yet built.</p>
 <h2>Data augmentation: home/away flip</h2>
 <p>Every token is written from the <b>home team's</b> perspective, so a model could learn "home" as a shortcut and see each game from only one side. The flip augmentation shows each training game from the other side half the time. It is used only by the supervised transformer (S5 v2, <code>--flip</code>), not by the JEPA or the MLP baselines. Code: <code>scripts/train_sup2.py</code>, <code>flip()</code>.</p>
 <ol class="steps">
