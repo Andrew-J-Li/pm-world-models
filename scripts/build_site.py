@@ -497,6 +497,16 @@ def main():
     pb_n = pb[1].get("n_params", 0) / 1e6 if pb else 0
     g1p = jl(f"{R}/eval/mlp_probe_grid_s1.json")
     g1r = g1p["ckpts"].get("ema_s0_noplay_noteam_lam1.0_m0.996") if g1p else None
+    action_html = f"""<h2>Play-conditioned predictions (the "what if they had run?" model)</h2>
+<p>The base JEPA predicts where the game goes next without knowing what play will be called. For counterfactuals the predictor is also told <b>the call for play t</b>, which turns the JEPA into a world model we can query. Code: <code>nflwm/model.py</code> (<code>Predictor</code>, <code>MDNPredictor</code>), trained by <code>scripts/train_jepa.py --action</code>, queried by <code>scripts/counterfactual.py</code>.</p>
+<ol class="steps">
+<li><b>The action.</b> Play t's call is described by: play type (run, pass, punt …), run gap, direction (left / middle / right), pass depth (short / deep), shotgun or under center, and the players involved (ball carrier, target, passer). Each gets a learned 256-number embedding, and they are added into one <b>action vector a<sub>t</sub></b>. Example: "Lynch, run, middle, guard, shotgun" = e<sub>run</sub> + e<sub>guard</sub> + e<sub>middle</sub> + e<sub>no depth</sub> + e<sub>shotgun</sub> + e<sub>Lynch</sub>.</li>
+<li><b>Where it goes.</b> The encoder still sees only plays up to t, before the snap; the call is <i>not</i> in token t. Only the predictor gets it: h = z<sub>t</sub> + e<sub>k</sub> + a<sub>t</sub>, then ẑ<sub>t+k</sub> = z<sub>t</sub> + MLP(h). The model learns "from this state, <i>this</i> call leads to that future state".</li>
+<li><b>Training.</b> Same JEPA objective, but each training pair uses the call that was actually made. So the model only ever sees real (state, call, next state) triples.</li>
+<li><b>Stochastic version.</b> One football play can end in very different places (touchdown or interception). A single predicted state would average them into something that never happens. The mixture-density predictor instead outputs 8 weighted Gaussians over the next latent, and we draw 64 samples from it.</li>
+<li><b>Asking "what if".</b> Take the real state z<sub>t</sub> before the snap. Predict the next state once with the call that was made and once with a different call (swap a<sub>t</sub>). Read each predicted state with the win-probability probe, averaging over the 64 samples. The difference is the model's estimate of what the other call was worth, one play ahead.</li>
+<li><b>Checks.</b> On 2023, does the predictor use the call at all? Its next-state error drops 10–21% compared with a shuffled call, and its predicted next-state WP tracks the actual next-state WP (correlation 0.90–0.98). Seeds must agree before a counterfactual is reported.</li></ol>
+<p class="muted">Results: <a href="counterfactuals.html">Counterfactuals page</a>; model cards: {mcard("stochastic action JEPA", "act_mdn")}, {mcard("deterministic EMA + action", "act_ema")}. A model counterfactual is not a causal estimate: calls are chosen against defensive looks the model can't see. These action models predate the no-market and no-identity rules.</p>"""
     _nm = jl(f"{R}/eval/mlp_probe_grid_nomarket.json") or {"ckpts": {}}
     pipeline_html = f"""<h2>How the current JEPA is trained, step by step</h2>
 <p class="muted">Model: <code>{cur_tags[0]}</code>. {"No market inputs: spread and total are zeroed inside the encoder (D58). Seeds " + ", ".join(t.split("_")[1][1:] for t in cur_tags) + "." if done_runs else "Single seed, with market inputs."}</p>
@@ -536,6 +546,7 @@ def main():
 <figure><div class="chart" id="wp"></div><figcaption>Linear-probe win-probability log loss on validation. "none" gets worse the longer it trains.</figcaption></figure>
 <p>1-D projection tests are weak against dimensional collapse. Rank-15 data whose marginal variances stay near 1 scores only 36 on the SIGReg statistic, against roughly 800–1,000 for scale collapse. That explains the λ=0.1 run. The practical rule: track per-dim std <i>and</i> RankMe.</p>
 {pipeline_html}
+{action_html}
 {curves_html}
 <h2>All runs</h2>
 {table(["run (hover for checkpoint name)", "seed", "epochs", "val WP probe", "RankMe", "std"], runs)}{src("<code>results/jepa/&lt;run&gt;.json</code> (<code>scripts/train_jepa.py</code>; RESULTS R3-R5, R16)")}
@@ -740,6 +751,11 @@ def main():
             prow.append([names.get(k, k), f4(r["latent"]), f4(r["raw_state"]), f4(r["base_rate"])])
         body += "<h2>Does it anticipate the play call?</h2><p>A probe predicts whether the next play is a pass. The call itself is never in the token; it has to come from the situation and the game so far.</p>"
         body += table(["encoder", "latent probe", "raw-state probe", "base rate"], prow)
+        body += """<p><b>How to read it.</b> Each number is log loss for predicting "pass" vs "run" on 2023 run/pass snaps, before the snap (lower is better).</p>
+<ul><li><b>Base rate (0.680):</b> always guess the league-wide pass share. This is knowing nothing.</li>
+<li><b>Raw-state probe (0.635):</b> a logistic regression on the 16 pre-snap numbers (down, distance, field position, score, clock, timeouts). The situation alone explains a good part of the call: 3rd-and-8 is a pass, 1st-and-goal late with a lead is a run.</li>
+<li><b>Latent probe (0.616):</b> the same logistic regression on the encoder's output. It is better than the raw state because the encoder also sees what happened earlier, above all the previous play's type and result, which the 16 numbers don't contain.</li></ul>
+<p><b>But the untrained control (0.616) is as good as the trained EMA JEPA (0.616).</b> The extra information is in the <i>inputs</i> (the previous play rides along in every token), not something the JEPA learned. SIGReg (0.631) loses some of it. So the latent "anticipates" the call only as well as the situation plus recent history allow; pretraining adds nothing here, the same pattern as for win probability.</p>"""
         k0 = enc[0]
         pg = it[k0]["pass_grid"]
         body += table(["down", "to go", "actual pass rate", f"{names.get(k0, k0)}", "raw state"],
