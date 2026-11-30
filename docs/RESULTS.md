@@ -535,3 +535,38 @@ for this purpose.**
 4. The no-market gap (≈0.03–0.04) matches R11's Vegas-input value (0.036). In this
    framing, the market's advantage over our no-market model is largely the pregame
    information.
+
+## R21 (interim) — Round 6: SOTA ladder rungs 2–4 and no-market JEPAs (val 2023 only)
+
+Comparator: the no-market MLP, val 0.4723 (from the round-6 readout run). Ladder numbers
+are the best val epoch of S5 v2 (`results/eval/ladder_v2_s{seed}_mt_flip_novegas_{arm}.json`).
+Best-epoch selection on the same val set is optimistic for every arm, the MLP included.
+
+| rung | arm | val per seed | mean |
+|---|---|---|---|
+| 2 | + clock | 0.4770 / 0.4779 / 0.4870* | 0.4806 |
+| 3 | + Elo/team/QB current state | 0.4691 / 0.4685 / 0.4716 | **0.4697** |
+| 4 | rung 3 + init from no-market EMA JEPA | 0.4739 / (seed 1 lost) / 0.4696 | 0.4718 (2 seeds) |
+
+\*Seed 2 early-stopped at epoch 4. S5 v2 val curves swing 0.47–0.50 between epochs, so
+early stopping (patience 3) is fragile. Rung 1 (no state) runs in round 7, so rung 2
+can't be judged yet.
+
+- **Rung 3 is below the no-market MLP on all 3 seeds** (mean −0.0026). This is a validation
+  result only; it is not confirmed until the single Holm-corrected test.
+- **JEPA init (rung 4)** shows no gain over rung 3 on the 2 seeds that ran.
+
+**No-market JEPAs (final-epoch linear WP probe, val):**
+- EMA: s0 0.4760, s2 0.4739 (s1 died at launch, likely GPU OOM; rerun in round 8)
+- SIGReg: 0.4781 / 0.4759 / 0.4810
+- untrained encoder: 0.4820
+- RankMe: EMA ~56, SIGReg ~43, untrained 70
+
+**Tuned-MLP readout, EMA s0:**
+- val: 0.4732 vs features MLP 0.4723
+- test: 0.4883 vs 0.4841, Δ +0.0042 [+0.0003, +0.0084]
+- Significantly worse than the hand features: the with-market tie (R16) does not carry
+  over to no-market.
+
+The interpretability run failed on an int8 label dtype; fixed in `scripts/interpret.py`,
+rerun in round 8.
