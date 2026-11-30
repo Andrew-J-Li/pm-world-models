@@ -337,6 +337,22 @@ def main():
         res = final(t)
         if res and res[0]:
             s1.append([lab, f4(res[0]["probe_val"]["wp_probe_val_logloss"]), f'{res[1]["epochs"][-1]["epoch"]}/30' + ("" if res[2] else " (running)")])
+    g1 = jl(f"{R}/eval/mlp_probe_grid_s1.json")
+    if g1:
+        g1 = g1["ckpts"]
+        ref = c2["sigreg_s0_lam1.0"]
+        rows_s1 = [["SIGReg, with IDs", f4(ref["val"]["mlp_z"]), f4(ref["test"]["models"]["mlp_z"]["log_loss"]),
+                    f'{ref["test"]["models"]["mlp_z"]["log_loss"] - ref["val"]["mlp_z"]:+.4f}', ci(ref["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])]]
+        for lab, t in (("SIGReg, no team/player IDs", "sigreg_s0_noplay_noteam_lam1.0"), ("SIGReg, 2013–2022 only", "sigreg_s0_from2013_lam1.0"),
+                       ("EMA, no team/player IDs", "ema_s0_noplay_noteam_lam1.0_m0.996"), ("EMA, 2013–2022 only", "ema_s0_from2013_lam1.0_m0.996")):
+            r = g1[t]
+            rows_s1.append([lab, f4(r["val"]["mlp_z"]), f4(r["test"]["models"]["mlp_z"]["log_loss"]),
+                            f'{r["test"]["models"]["mlp_z"]["log_loss"] - r["val"]["mlp_z"]:+.4f}', ci(r["test"]["log_loss_diff_ci95"]["mlp_z - mlp_features"])])
+        s1_readout = ("<p>Same tuned-MLP readout, scored once on 2024–25. Pre-registered rule: identity drift is confirmed if removing IDs or training on recent seasons shrinks SIGReg's val→test gap by at least half without worse test loss.</p>"
+                      + table(["latent (seed 0)", "val", "test", "val→test gap", "test Δ vs features [CI]"], rows_s1, hl=(3,))
+                      + "<p><b>Confirmed.</b> Both arms remove SIGReg's +0.013 gap, which is the explicit-identity-drift case. The prescribed fix is to replace IDs with as-of-kickoff team and QB state (running). Without IDs, the EMA latent reaches 0.4504 on test, <b>statistically tied with the hand features</b>, the first learned representation to get there. Single seed; multi-seed confirmation is next.</p>")
+    else:
+        s1_readout = ""
     body = head("Probing the latent", "What the latent knows about who wins",
                 "Frozen representations against three bars: handcrafted features, an untrained encoder, and a supervised transformer trained on the label.")
     body += f"""<p>Each representation is frozen. A readout (logistic, or an MLP tuned on an 8-config grid) predicts the home win at every play. Its penalty and configuration are chosen on 2023, and it is scored once on 2024–25 (90,913 plays, 569 games). The bars that matter are the <b>untrained</b> encoder of the same architecture, and a <b>supervised</b> transformer trained end-to-end on the win label.</p>
@@ -351,7 +367,7 @@ def main():
 <h2>Testing the diagnosis: identity memorisation</h2>
 <p>If the latent memorises team and player identity, removing those inputs should help, and most on later seasons. Interim validation results (seed 0):</p>
 {table(["encoder", "val WP probe", "epochs"], s1)}
-<p>Removing IDs gives the best validation probe of any JEPA so far. Training on recent seasons only does not help. Under the pre-registered table this is provisionally <i>long-horizon ID lookup</i>: keep IDs stripped. The test-set gap and a team-fingerprint probe decide it.</p>
+{s1_readout}
 {("<p>Fingerprint probe (offense team decodable from z, 2023 held-out games, chance " + f"{fp['chance']:.3f}" + "): " + ", ".join(f"{k} {v:.3f}" for k, v in fp.items() if isinstance(v, float) and k != "chance") + ".</p>") if fp else pending("Fingerprint probe queued: a linear 32-way probe z → offense team, against raw-state controls with and without the spread/total.")}"""
     page("probes.html", body)
 
@@ -433,6 +449,20 @@ def main():
     v = {k: cf[k]["validation"] for k in cf}
     vrow = [[lab, f'{v[k]["action_mse_reduction_pct"]:.1f}%', f'{v[k]["corr_wp_pred_vs_actual_next"]:.3f}', f'{v[k]["logloss_wp_of_predicted_next"]:.4f} / {v[k]["logloss_wp_of_actual_next"]:.4f}']
             for lab, k in (("EMA + action", "ema_s0_act_lam1.0_m0.996"), ("SIGReg + action", "sigreg_s0_act_lam1.0"))]
+    s2 = [jl(f"{R}/analysis/cf_ema_s{s}_act_mdn8_lam1.0_m0.996_all.json") for s in range(3)]
+    if all(s2):
+        gl = [[f"seed {i}", f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}', f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]',
+               f'{x["goal_line"]["share_run_better"]:.1%}', f'{x["validation"]["action_mse_reduction_pct"]:.1f}%', f'{x["validation"]["corr_wp_pred_vs_actual_next"]:.2f}'] for i, x in enumerate(s2)]
+        ln = [n for n in s2[0]["lynch"]["counterfactuals"] if not n.startswith("actual")]
+        lr = [[n] + [f'{x["lynch"]["counterfactuals"][n]["delta_vs_actual_k1"]*100:+.0f}' for x in s2] for n in ln]
+        s2_html = (f"<h2>A stochastic world model, three seeds</h2><p>An 8-component mixture-density predictor samples possible next states, so a counterfactual's WP is averaged over 64 sampled futures instead of read off one expected state. The pre-registered test pools every goal-to-go snap with 2 or fewer yards to go in 2024–25 ({s2[0]['goal_line']['n_plays']:,} snaps, {s2[0]['goal_line']['n_games']} games).</p>"
+                   + table(["model", "ΔWP run − pass (pts)", "95% CI", "snaps where run is better", "error cut vs shuffled action", "corr(next WP)"], gl)
+                   + "<p><b>The seeds agree on a null.</b> At the goal line, running and passing are worth the same to within about half a win-probability point. That is what game theory predicts if teams mix their calls optimally: at equilibrium, neither call should be better.</p>"
+                   + "<h3>The Lynch call under the stochastic model (ΔWP pts vs the actual pass)</h3>"
+                   + table(["counterfactual", "seed 0", "seed 1", "seed 2"], lr)
+                   + "<p>Lynch up the middle from shotgun is positive on every seed (+6 to +15). The other run variants flip sign across seeds, so the Lynch play stays a case study.</p>")
+    else:
+        s2_html = pending("Running: stochastic predictor, 3 seeds.")
     body = head("Action-conditioned world model", "Two valid models disagree on the Lynch call",
                 "Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.")
     body += f"""<p>Giving the predictor the play call (type, run gap, pass depth and direction, shotgun, ball carrier or target) turns the JEPA into a world model we can query: "what state follows if they run instead?" A WP probe reads the predicted state.</p>
@@ -442,7 +472,7 @@ def main():
 <h2>The Lynch call, one play ahead</h2>
 {table(["counterfactual vs the actual pass", "EMA (ΔWP pts)", "SIGReg (ΔWP pts)"], crow)}
 <div class="note">The two models disagree in sign, so the counterfactual is not identified by this data and model class. Reasons: an extreme, out-of-distribution state; a deterministic predictor that outputs the <i>expected</i> next latent for an outcome that is really bimodal (touchdown or turnover); and play calls confounded with defensive looks the model can't see.</div>
-{pending("Running: an 8-component mixture-density predictor, 3 seeds. A claim needs all seeds to agree in sign, aggregated over every goal-to-go ≤ 2 snap in 2024–25 (run vs pass, game-bootstrap CI). The Lynch play stays a case study.")}"""
+{s2_html}"""
     page("counterfactuals.html", body)
 
     # ================= kalshi

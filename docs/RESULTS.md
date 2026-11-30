@@ -407,3 +407,40 @@ variance is large (sd 0.008 ≈ one MDE). Its val loss (~0.463) also trails the 
 (0.4523), so the gap is not just val→test drift. Overtime is especially poor
 (0.56–0.69). Next: S0b (no identity embeddings) and S5 (multi-task, flip, JEPA
 init) in round 3 test whether identity shortcuts and sparse supervision are why.
+
+## R16 — S1 identity drift: CONFIRMED under the pre-registered rule (seed 0)
+
+Grid-MLP readout (D37), test 2024–25 once; features MLP = 0.4466.
+`results/eval/mlp_probe_grid_s1.json`.
+
+| latent | val | test | val→test gap | test Δ vs features [CI] |
+|---|---|---|---|---|
+| SIGReg, with IDs (R10) | 0.4530 | 0.4656 | +0.0126 | +0.019 [+0.012, +0.026] |
+| SIGReg, no team/player IDs | 0.4577 | 0.4561 | −0.0016 | +0.010 [+0.004, +0.015] |
+| SIGReg, train 2013–2022 | 0.4593 | 0.4580 | −0.0013 | +0.011 [+0.005, +0.018] |
+| EMA, with IDs (R10) | 0.4651 | 0.4637 | −0.0014 | +0.017 [+0.009, +0.026] |
+| **EMA, no team/player IDs** | 0.4540 | **0.4504** | −0.0036 | **+0.004 [−0.000, +0.008]** |
+| EMA, train 2013–2022 | 0.4632 | 0.4579 | −0.0053 | +0.011 [+0.006, +0.017] |
+
+D45-D criterion (SIGReg gap shrinks ≥ 50% without worse test): met by both no-IDs and
+recency → D47 row **Yes/Yes: explicit roster/identity drift** → replace IDs with
+as-of-kickoff state (S7). The EMA no-ID latent is the first learned representation
+statistically tied with the hand features. Single seed; multi-seed confirmation is next.
+
+## R17 — S2 stochastic world model counterfactuals (3 seeds, MDN K=8)
+
+`results/analysis/cf_ema_s{0,1,2}_act_mdn8_lam1.0_m0.996_all.json`.
+
+Validation (2023): action reduces next-latent error 18.8 / 11.0 / 10.3% vs shuffled;
+corr(WP of predicted next, WP of actual next) 0.90 / 0.96 / 0.98.
+
+**Primary, goal-to-go ≤ 2 yds, downs 1–3, 2024–25 (1,099 snaps, 432 games):**
+E[WP | generic run] − E[WP | short pass], offense perspective, 64 samples each:
+seed 0 −0.04 pts [−0.53, +0.46]; seed 1 −0.23 [−0.63, +0.21]; seed 2 −0.16 [−0.51, +0.19].
+Share of snaps where run is better: 49.9 / 49.5 / 49.6%.
+**Verdict:** the seeds agree, and the null holds: no detectable run-vs-pass difference at the
+goal line (any effect < ~0.5 WP pts), consistent with mixed-strategy equilibrium.
+
+**Lynch (case study only):** ΔWP for a Lynch run up the middle from shotgun is +15.5 / +7.5 /
++6.1 pts (sign-consistent), but under center (+16.6 / +9.1 / −2.4) and off tackle
+(+2.2 / +2.2 / −4.3) are not. Not a claim.

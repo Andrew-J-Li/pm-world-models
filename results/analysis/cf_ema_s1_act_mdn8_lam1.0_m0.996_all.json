@@ -1,0 +1,118 @@
+{
+ "ckpt": "ema_s1_act_mdn8_lam1.0_m0.996",
+ "probe": {
+  "probe_val_ll": 0.4608117640018463,
+  "wd": 0.0001
+ },
+ "validation": {
+  "pred_mse_true_action": 0.00028868933441117406,
+  "pred_mse_shuffled_action": 0.0003244755498599261,
+  "action_mse_reduction_pct": 11.028939247131348,
+  "corr_wp_pred_vs_actual_next": 0.9622609953712892,
+  "logloss_wp_of_predicted_next": 0.4851015508174896,
+  "logloss_wp_of_actual_next": 0.4598112404346466,
+  "n_tokens": 47936
+ },
+ "goal_line": {
+  "n_plays": 1099,
+  "n_games": 432,
+  "mean_dWP_run_minus_pass": -0.0022676549309540925,
+  "ci95": [
+   -0.006335597071187061,
+   0.0020868819535885905
+  ],
+  "share_run_better": 0.49499545040946313
+ },
+ "lynch": {
+  "play": "(:26) (Shotgun) 3-R.Wilson pass short right intended for 83-R.Lockette INTERCEPTED by 21-M.Butler at NE -1. 21-M.Butler to NE 2 for 3 yards (83-R.Lockette). PENALTY on NE, Unsportsmanlike Conduct, 1 yard, enforced at NE 2.",
+  "lynch_id": "00-0025399",
+  "lynch_in_vocab": true,
+  "pre_snap_wp_SEA": 0.32707273960113525,
+  "counterfactuals": {
+   "actual: Wilson short pass middle (shotgun)": {
+    "wp_k1": 0.33802998065948486,
+    "wp_k1_p05_p95": [
+     9.917208444676362e-06,
+     0.9952377676963806
+    ],
+    "wp_k2": 0.30381929874420166,
+    "wp_k2_p05_p95": [
+     6.599353946512565e-05,
+     0.9855327010154724
+    ],
+    "delta_vs_actual_k1": 0.0,
+    "delta_vs_actual_k2": 0.0
+   },
+   "Lynch run, middle (guard), shotgun": {
+    "wp_k1": 0.4128877520561218,
+    "wp_k1_p05_p95": [
+     1.088285534933675e-05,
+     0.9990139603614807
+    ],
+    "wp_k2": 0.4552134871482849,
+    "wp_k2_p05_p95": [
+     0.0001112264726543799,
+     0.9947452545166016
+    ],
+    "delta_vs_actual_k1": 0.07485777139663696,
+    "delta_vs_actual_k2": 0.15139418840408325
+   },
+   "Lynch run, middle (guard), under center": {
+    "wp_k1": 0.4289976954460144,
+    "wp_k1_p05_p95": [
+     0.00028585921972990036,
+     0.9990229606628418
+    ],
+    "wp_k2": 0.3960421085357666,
+    "wp_k2_p05_p95": [
+     6.036378181306645e-05,
+     0.999921441078186
+    ],
+    "delta_vs_actual_k1": 0.09096771478652954,
+    "delta_vs_actual_k2": 0.09222280979156494
+   },
+   "Lynch run, off tackle right": {
+    "wp_k1": 0.3604552745819092,
+    "wp_k1_p05_p95": [
+     1.635816261114087e-05,
+     0.9985421895980835
+    ],
+    "wp_k2": 0.41774851083755493,
+    "wp_k2_p05_p95": [
+     0.00011707996600307524,
+     0.997732937335968
+    ],
+    "delta_vs_actual_k1": 0.022425293922424316,
+    "delta_vs_actual_k2": 0.11392921209335327
+   },
+   "generic run, middle (unknown back)": {
+    "wp_k1": 0.36679238080978394,
+    "wp_k1_p05_p95": [
+     6.404914893209934e-05,
+     0.9983954429626465
+    ],
+    "wp_k2": 0.29836416244506836,
+    "wp_k2_p05_p95": [
+     8.880950190359727e-05,
+     0.9990341663360596
+    ],
+    "delta_vs_actual_k1": 0.028762400150299072,
+    "delta_vs_actual_k2": -0.005455136299133301
+   },
+   "QB sneak-style run (Wilson)": {
+    "wp_k1": 0.2659713625907898,
+    "wp_k1_p05_p95": [
+     0.00015185268421191722,
+     0.9812070727348328
+    ],
+    "wp_k2": 0.33710336685180664,
+    "wp_k2_p05_p95": [
+     5.7263659982709214e-05,
+     0.9862014651298523
+    ],
+    "delta_vs_actual_k1": -0.07205861806869507,
+    "delta_vs_actual_k2": 0.03328406810760498
+   }
+  }
+ }
+}
