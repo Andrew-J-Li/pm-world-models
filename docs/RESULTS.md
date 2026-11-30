@@ -801,3 +801,14 @@ Worse on 3/3 seeds (+0.004 to +0.006). **Not adopted** (D71 pools exclude it).
 
 A targeted check (only the QB-changed flag; or text features only from 2016) could
 separate these, but isn't scheduled.
+
+## R30 — Previous-play penalty/play-call extras (D69): worse on validation (provisional)
+
+Rung 3A ± extras, val 2023, `results/eval/ladder_v2_s*_mt_flip_novegas_state_px_cos.json`:
+0.4711 / 0.4732 / 0.4670 (mean 0.4704) vs 0.4633 / 0.4697 / 0.4621 (0.4650). Worse on 3/3 seeds.
+
+**Flag:** the injury (R29) and extras arms both lose ~0.005 on every seed. They were built on
+a new CPU session; the base `xstate_*` files came from the earlier session. Before
+concluding, verify that the 16 shared features are identical across the files, so the
+comparison is not confounded by the pipeline. The round-13 MLP comparison (base / +injury /
++extras, identical plays) is an independent check. Status: not adopted, pending that check.
