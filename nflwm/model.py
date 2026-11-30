@@ -212,13 +212,13 @@ def rep_metrics(z):
 class JEPA(nn.Module):
     def __init__(self, n_players, n_teams, reg="sigreg", d=256, layers=4, heads=4,
                  action=False, use_players=True, ema=0.996, lam=1.0, horizons=None,
-                 use_teams=True, mdn=0, sigreg_ref=False, no_vegas=False):
+                 use_teams=True, mdn=0, sigreg_ref=False, no_vegas=False, n_extra=0):
         super().__init__()
         self.reg, self.ema_m, self.lam = reg, ema, lam
         # subset of HORIZONS used as training targets (ablation: [1] = next play only)
         self.k_choices = torch.tensor([HORIZONS.index(k) for k in (horizons or HORIZONS)])
         self.enc = PlayEncoder(n_players, n_teams, d, layers, heads, use_players=use_players,
-                               use_teams=use_teams, no_vegas=no_vegas)
+                               use_teams=use_teams, no_vegas=no_vegas, n_extra=n_extra)
         self.mdn = mdn
         self.sigreg_ref = sigreg_ref  # D44: LeJEPA reference form
         self.pred = MDNPredictor(n_players, d, action=action, K=mdn) if mdn else Predictor(n_players, d, action=action)

@@ -29,9 +29,14 @@ KEYS = ["state", "prev_cat", "prev_num", "prev_players", "act_cat", "act_players
         "label", "teams"]
 
 
+XTAG = None  # D71: xstate tag ("" = team/QB state); None = no state inputs
+
+
 def load(seasons, dev):
     parts = [np.load(f"{SEQ}/seq_{s}.npz") for s in seasons]
     out = {}
+    if XTAG is not None:
+        out["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate{XTAG}_{s}.npz")["xstate"] for s in seasons]).astype(np.float32)).to(dev)
     for k in KEYS:
         a = np.concatenate([p[k] for p in parts])
         t = torch.from_numpy(a)
@@ -43,7 +48,7 @@ def load(seasons, dev):
 
 
 def batch_of(d, idx):
-    return {k: d[k][idx] for k in KEYS}
+    return {k: d[k][idx] for k in KEYS + (["xstate"] if "xstate" in d else [])}
 
 
 @torch.no_grad()
@@ -137,9 +142,11 @@ def main():
     ap.add_argument("--no_players", action="store_true")
     ap.add_argument("--eval_every", type=int, default=5)
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--state", action="store_true", help="D71: current team/QB state inputs (xstate)")
+    ap.add_argument("--xstate_tag", default="", help="xstate file suffix with --state")
     ap.add_argument("--max_games", type=int, default=0, help="smoke tests only")
     args = ap.parse_args(shlex.split(os.environ.get("JEPA_ARGS", "")))
-    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}{'_novegas' if args.no_vegas else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
+    tag = args.tag or f"{args.reg}_s{args.seed}{'_act' if args.action else ''}{'_noplay' if args.no_players else ''}{'_k' + args.horizons.replace(',', '-') if args.horizons else ''}{'_noteam' if args.no_teams else ''}{f'_mdn{args.mdn}' if args.mdn else ''}{f'_from{args.train_from}' if args.train_from else ''}{'_ref' if args.sigreg_ref else ''}{'_novegas' if args.no_vegas else ''}{('_state' + args.xstate_tag) if args.state else ''}_lam{args.lam}{f'_m{args.ema}' if args.reg == 'ema' else ''}"
     out_dir = f"{ROOT}/results/jepa"
     os.makedirs(out_dir, exist_ok=True)
     torch.manual_seed(args.seed)
@@ -153,6 +160,11 @@ def main():
     AMP_DTYPE = torch.bfloat16 if (AMP and torch.cuda.is_bf16_supported(including_emulation=False)) else torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=AMP and AMP_DTYPE == torch.float16)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
+    global XTAG
+    n_extra = 0
+    if args.state:
+        XTAG = args.xstate_tag
+        n_extra = len(json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))["features"])
     tr = load([s for s in SPLITS["train"] if s >= args.train_from], dev)
     va = load(SPLITS["val"], dev)
     if args.max_games:
@@ -162,7 +174,7 @@ def main():
                      d=args.d, layers=args.layers, action=args.action,
                      use_players=not args.no_players, lam=args.lam, ema=args.ema,
                      horizons=[int(x) for x in args.horizons.split(',')] if args.horizons else None,
-                     use_teams=not args.no_teams, mdn=args.mdn,
+                     use_teams=not args.no_teams, mdn=args.mdn, n_extra=n_extra,
                      sigreg_ref=args.sigreg_ref, no_vegas=args.no_vegas).to(dev)
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=args.lr,
                             weight_decay=0.05)

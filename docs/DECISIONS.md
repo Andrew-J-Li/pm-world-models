@@ -645,3 +645,25 @@ S5 v2 (1.09M plays, but one label per game). Two checks, validation only:
 
 **Selection rule:** prefer the smallest model within 0.002 of the best 3-seed val mean.
 Round 13, after round 12.
+
+**D71. Three final candidates, pre-registered before any of their test numbers exist.** All are
+no-market (D58) and selected on validation 2023 only (3-seed mean). Ties within 0.002 go to the
+smaller or simpler model.
+
+1. **Best simple model:** a per-play MLP, with no sequence. Inputs are the no-market hand
+   features plus the best state variant from D70a (team/QB; ± injury D68; ± penalty/play-call
+   D69).
+2. **Best deep(ish) autoregressive model:** a causal sequence model over the game's plays.
+   Pool: S5 v2 transformer at any size from D70b or round 9, the GRU or window-k≥1 models from
+   D67, on rung-3A inputs ± whichever of D68/D69 helped.
+3. **Best JEPA:** a frozen self-supervised encoder plus the tuned MLP readout. Pool: no-market
+   EMA/SIGReg (rounds 6/8) and EMA + team/QB state (round 14, with a matched untrained
+   control). Its readout selection is val-only (`VAL_ONLY=1`).
+
+**Final test, run once on 2024–25:**
+- Each candidate's prediction is the mean of its 3 seeds' probabilities. Per-seed log losses
+  are also reported.
+- Primary comparisons: each candidate vs the no-market hand-feature MLP, plus the 3 pairwise
+  comparisons. Paired game bootstrap, Holm over these 6.
+- Descriptive only: nflfastR WP (no market) and, on 2025 identical plays, the Kalshi and
+  Polymarket mids.

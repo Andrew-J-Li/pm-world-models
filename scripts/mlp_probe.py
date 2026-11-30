@@ -115,7 +115,14 @@ def main():
         model = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"],
                          d=cfg["d"], layers=cfg["layers"], action=cfg["action"],
                          use_players=not cfg["no_players"],
-                         use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False)).to(dev)
+                         use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False),
+                         n_extra=(len(json.load(open(f"{SEQ}/xstate{cfg.get('xstate_tag', '')}_meta.json"))["features"]) if cfg.get("state") else 0)).to(dev)
+        if cfg.get("state"):  # D71: state JEPAs read the same xstate inputs they were trained with
+            for k in SPL:
+                seqs[k][0]["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate{cfg.get('xstate_tag', '')}_{s}.npz")["xstate"] for s in F.SPLITS[k]]).astype(np.float32))
+        else:
+            for k in SPL:
+                seqs[k][0].pop("xstate", None)
         model.load_state_dict(torch.load(f"{ROOT}/results/jepa/{tag}.pt", map_location=dev))
         model.eval()
         J = {}
@@ -141,11 +148,14 @@ def main():
         res["val"] = {"mlp_features": feat_cache[1], "mlp_z": vz}
         res["epochs"] = {"mlp_features": feat_cache[2], "mlp_z": ez}
         res["selected_cfg"] = {"mlp_features": feat_cache[3], "mlp_z": cz}
-        res["test"] = M.evaluate(y["test"], preds, J["test"][0]["game_id"].to_numpy(), n_boot=500)
+        if os.environ.get("VAL_ONLY") == "1":  # D71: candidate selection never looks at test
+            res["test"] = None
+        else:
+            res["test"] = M.evaluate(y["test"], preds, J["test"][0]["game_id"].to_numpy(), n_boot=500)
         report["ckpts"][tag] = res
         print(tag, "val", {k: round(v, 4) for k, v in res["val"].items()},
-              "test", {k: round(v["log_loss"], 4) for k, v in res["test"]["models"].items()},
-              res["test"]["log_loss_diff_ci95"], flush=True)
+              "test", None if res["test"] is None else ({k: round(v["log_loss"], 4) for k, v in res["test"]["models"].items()},
+                                                        res["test"]["log_loss_diff_ci95"]), flush=True)
     os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
     out = f"{ROOT}/results/eval/mlp_probe{'_grid' if os.environ.get('GRID') == '1' else ''}_{len(CKPTS)}ckpts_{CKPTS[0]}.json"
     json.dump(report, open(out, "w"), indent=1)
