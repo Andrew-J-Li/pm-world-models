@@ -684,3 +684,23 @@ for no gain.
 current team/QB state with ⅔ carryover. It also includes the clock features, which come
 with the state set. Next: the history ablation (D67) and injuries (D68) on top of 3A; then
 one Holm-corrected test vs the no-market MLP.
+
+## R25 — Why touchdown repricing starts ~4–6 s after the timestamp (D66 follow-up)
+
+`results/eval/kalshi_reprice_1s.json` (`by_length`). If the 4–6 s delay were the play's
+own duration, short TDs (over ~2 s after the snap) would move first. They don't.
+
+| TD length | n | +4 s | +6 s | +10 s | +30 s |
+|---|---|---|---|---|---|
+| ≤5 yds | 105 | +0.3¢ | +1.0¢ | +2.6¢ | 3.3¢ |
+| 6–29 yds | 97 | +0.1¢ | +2.2¢ | +5.4¢ | 6.8¢ |
+| 30+ yds | 24 | +0.3¢ | +2.9¢ | +9.8¢ | 14.0¢ |
+
+**Findings:**
+- All lengths start moving at about 4–6 s. For goal-line scores, that's a ~2–4 s reaction lag.
+- Long TDs move while the play is still running.
+- Short TDs move less, because the first-and-goal was already mostly priced in.
+
+**Possible causes of the lag:** trader and feed latency (TV delay, quote refresh), a ~2 s
+nflverse timestamp offset (R13), and 1 s capture granularity. They can't be separated
+without an independent clock.

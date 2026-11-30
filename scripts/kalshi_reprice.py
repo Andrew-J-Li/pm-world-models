@@ -38,7 +38,7 @@ def split_codes(code, teams):
 
 def main():
     pbp = F.load_pbp([2026], columns=["game_id", "play_id", "home_team", "away_team", "time_of_day", "touchdown",
-                                      "td_team", "play_type", "desc", "result"])
+                                      "td_team", "play_type", "desc", "result", "yards_gained", "return_yards"])
     teams = set(pbp["home_team"].unique().to_list())
     q = pd.read_parquet(QUOTES)
     q["event"] = q["ticker"].str.rsplit("-", n=1).str[0]
@@ -98,7 +98,17 @@ def main():
     pre = np.array([mid_at(k, np.array([nt - 1000]))[0] for k, nt in zip(td.ticker, td.next_t_ms)])
     dpre = ((pre - base) * td.sign.values * 100)
     dpre = dpre[np.isfinite(dpre)]
-    rep = {"n_td": int(len(td)), "games": int(td.game_id.nunique()),
+    # play length test: if the timestamp is the snap, long TDs (ball travels far) should reprice later
+    ylen = np.maximum(td.yards_gained.fillna(0).values, td.return_yards.fillna(0).values)
+    by_len = {}
+    for lab, sel in (("short (<=5 yds)", ylen <= 5), ("medium (6-29)", (ylen > 5) & (ylen < 30)), ("long (30+)", ylen >= 30)):
+        rr = []
+        for j, L in enumerate(LAGS):
+            v = D[sel, j]
+            v = v[np.isfinite(v)]
+            rr.append({"lag": L, "mean": float(v.mean()) if len(v) else None, "se": float(v.std(ddof=1) / np.sqrt(len(v))) if len(v) > 1 else None, "n": int(len(v))})
+        by_len[lab] = rr
+    rep = {"by_length": by_len, "n_td": int(len(td)), "games": int(td.game_id.nunique()),
            "gap_s": {"min": float(gap.min()), "p10": float(np.percentile(gap, 10)), "median": float(np.median(gap)),
                      "p90": float(np.percentile(gap, 90)), "share_lt_30": float((gap < 30).mean()),
                      "share_lt_60": float((gap < 60).mean())},
@@ -108,6 +118,8 @@ def main():
     json.dump(rep, open(OUT, "w"), indent=1)
     print("GAP", rep["gap_s"], rep["next_play_types"])
     print("PRE_NEXT", rep["pre_next_play_move_cents"])
+    for lab, rr in by_len.items():
+        print("LEN", lab, "n", rr[0]["n"], {r["lag"]: round(r["mean"], 2) for r in rr if r["lag"] in (0, 2, 4, 6, 8, 10, 12, 15, 20, 30)})
     for r in rows:
         if r["lag"] in (-10, 0, 5, 10, 15, 20, 30, 45, 60, 90):
             print(r["lag"], round(r["all_mean"], 2), r["all_n"], "| cens", None if r["cens_mean"] is None else round(r["cens_mean"], 2), r["cens_n"])

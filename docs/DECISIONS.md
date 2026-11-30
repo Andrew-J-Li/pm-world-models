@@ -597,3 +597,21 @@ reads future tokens and that the window MLP cannot see beyond its window.
 
 Reading: if k = 0 ties the transformer, within-game history adds nothing to win
 probability beyond the current state. (Queued as round 10, `scripts/colab_round10.ps1`.)
+
+**D68. In-game injury state parsed from play text (replaces the 0/1 injury flag as the injury
+signal).** `nflwm/injury.py`, `scripts/build_injury.py`, `results/eval/injury_parse.json`.
+- **Parser:** handles every era's format. A player is out from the play after the injury
+  until a logged return or his reappearance in later play text; "will not return" means out
+  for the game. Positions come from weekly rosters.
+- **Features per snap (home − away, from strictly earlier plays):** players out by group (QB,
+  skill, OL, DL, LB, DB, total), plus QB changed (latest passer ≠ first passer; from passer
+  ids, valid in all seasons).
+- **Pre-registered rule:** text features are used only for seasons with parse rate ≥ 0.8
+  (2005+). Earlier seasons are zeroed and get `inj_avail` = 0.
+- **Excluded:** the "His return is Questionable/Probable" status. It appears in 30–48% of
+  injuries in 2005–22 and ~0% from 2024, so a model would learn a signal that vanishes at test.
+- **Ablation:** rung 3A ± injury state, 3 seeds, val (round 11).
+- **Flip check on the built files:** max |2μ/σ| over difference features is 0.05 SD; the
+  injury features are centred exactly.
+- **Injury event tokens:** a possible later transformer-only ablation. The state version is
+  primary because every model class can use it.
