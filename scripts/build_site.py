@@ -726,13 +726,14 @@ def main():
         body += "<h2>Where is the ball worth more?</h2><p>Real 1st-and-10 snaps (quarters 1–3, score within 7). The ball is moved to every yard line in the current play only, and the model's win probability for the offense is read off. The top strip is what actually happened in 2023.</p>"
         body += field_svg(strips, 0.35, 0.75)
         body += "<p class=\"muted\">Offense drives left to right. Yellow → red → dark red = higher home-offense win probability (scale under each field).</p>"
+        ordn = {1: "1st down", 2: "2nd down", 3: "3rd down", 4: "4th down"}
+        def down_strips(grid):
+            return [(ordn[d], [(g["yd_lo"], g["yd_lo"] + 10, g["p_td"]) for g in grid if g["down"] == d]) for d in (1, 2, 3, 4)]
+        body += ("<h2>Chance this drive ends in a touchdown</h2><p>By down and field position. The first field is what actually happened on 2023 drives; each field below it is one model's prediction, from a linear probe on its latent. Same colour scale on every field, so compare them strip by strip.</p>"
+                 "<h3>Real outcomes (2023)</h3>" + field_svg(down_strips(it["empirical_drive_grid"]), 0.0, 0.9))
         for k in enc:
-            dg = it[k]["drive_grid"]
-            strips = []
-            for down in (1, 2, 3, 4):
-                strips.append((f"real · {down} down", [(g["yd_lo"], g["yd_lo"] + 10, g["p_td"]) for g in it["empirical_drive_grid"] if g["down"] == down]))
-                strips.append((f"{names.get(k, k)} · {down} down", [(g["yd_lo"], g["yd_lo"] + 10, g["p_td"]) for g in dg if g["down"] == down]))
-            body += f"<h2>Chance this drive ends in a touchdown · {names.get(k, k)}</h2>" + field_svg(strips, 0.0, 0.9)
+            body += f"<h3>{names.get(k, k)}</h3>" + field_svg(down_strips(it[k]["drive_grid"]), 0.0, 0.9)
+        body += "<p class=\"muted\">Reading it: every model gets the shape right (more likely near the goal line, less likely on later downs) but flattens it. Inside the 10 they match reality (about 0.7 on 1st down). In the rest of the red zone they are too low (1st down at the 10–20: about 0.4 vs 0.56), and deep in their own half too high (about 0.21 vs 0.12). The untrained control looks almost identical to the trained JEPA.</p>"
         prow = []
         for k in enc:
             r = it[k]["pass_probe_logloss"]
