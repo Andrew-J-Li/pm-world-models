@@ -330,3 +330,21 @@ team). It is relabeled "draft & player moves" in reports.
 - **E. Execution realism:** cap the per-signal size at the displayed size at the touch;
   report per-week PnL and game-clustered standard errors; report results with and
   without fees.
+
+**D46. Deep play-transformer program (user priority).**
+- **S0b:** S0 with `--no_players --no_teams`, 3 seeds. Motivated by the interim S1
+  signal (val, single seed, mid-training): JEPA without identity embeddings reaches
+  0.4590 vs 0.4629 with them; the 2013–2022 recency retrain is worse (0.4675).
+- **S5, play transformer v2 (pre-registered):** end-to-end causal transformer over
+  play tokens with
+  (1) no identity embeddings;
+  (2) multi-task heads: win BCE (primary) + final-margin categorical (S4 bins) +
+      next-play outcome (yards bin, turnover, score type), with loss weights
+      1 / 0.5 / 0.25;
+  (3) home/away flip augmentation (negate home-perspective quantities, swap
+      timeouts, label → 1 − label) with p = 0.5;
+  (4) init from scratch vs from the best JEPA encoder (fine-tune all);
+  (5) with and without Vegas inputs.
+  3 seeds per arm. Arm selection on val; test once vs the features MLP (paired
+  game bootstrap). Prediction: beats the features MLP only if the CI excludes 0 in
+  its favor; otherwise "simple wins" stands.
