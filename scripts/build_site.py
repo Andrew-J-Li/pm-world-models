@@ -755,7 +755,15 @@ def main():
 <ul><li><b>Base rate (0.680):</b> always guess the league-wide pass share. This is knowing nothing.</li>
 <li><b>Raw-state probe (0.635):</b> a logistic regression on the 16 pre-snap numbers (down, distance, field position, score, clock, timeouts). The situation alone explains a good part of the call: 3rd-and-8 is a pass, 1st-and-goal late with a lead is a run.</li>
 <li><b>Latent probe (0.616):</b> the same logistic regression on the encoder's output. It is better than the raw state because the encoder also sees what happened earlier, above all the previous play's type and result, which the 16 numbers don't contain.</li></ul>
-<p><b>But the untrained control (0.616) is as good as the trained EMA JEPA (0.616).</b> The extra information is in the <i>inputs</i> (the previous play rides along in every token), not something the JEPA learned. SIGReg (0.631) loses some of it. So the latent "anticipates" the call only as well as the situation plus recent history allow; pretraining adds nothing here, the same pattern as for win probability.</p>"""
+<p><b>For scale, what good predictors reach on the same 2023 plays</b> (R28; trees trained on 2016–22):</p>"""
+        _pb = jl(f"{R}/analysis/pass_benchmark_2023.json")
+        if _pb:
+            body += table(["predictor", "log loss", "accuracy"], [["base rate", f4(_pb["base_rate"]["log_loss"]), f'{_pb["base_rate"]["acc"]:.1%}'],
+                          ["gradient-boosted trees, situation only", f4(_pb["gbm_situation"]["log_loss"]), f'{_pb["gbm_situation"]["acc"]:.1%}'],
+                          ["nflfastR <code>xpass</code> (benchmark only; never a model input)", f4(_pb["nflfastR_xpass_benchmark_only"]["log_loss"]), f'{_pb["nflfastR_xpass_benchmark_only"]["acc"]:.1%}'],
+                          ["trees, situation + pre-snap shotgun / no-huddle", f4(_pb["gbm_situation_plus_shotgun_nohuddle"]["log_loss"]), f'{_pb["gbm_situation_plus_shotgun_nohuddle"]["acc"]:.1%}']])
+        body += """<p><b>So the call is predictable to about 70%, and our probe understates it.</b> The probes above are linear on purpose (they test what is <i>linearly</i> readable), while pass vs run depends on the situation very nonlinearly. A nonlinear model on the same situation matches nflfastR's dedicated model, and seeing the formation before the snap adds about 3 points. Teams deliberately mix their calls, so even good models stop around 70–72%. A nonlinear probe on the latents, and formation as an input, are next.</p>
+<p><b>The untrained control (0.616) is as good as the trained EMA JEPA (0.616).</b> The extra information is in the <i>inputs</i> (the previous play rides along in every token), not something the JEPA learned. SIGReg (0.631) loses some of it. So the latent "anticipates" the call only as well as the situation plus recent history allow; pretraining adds nothing here, the same pattern as for win probability.</p>"""
         k0 = enc[0]
         pg = it[k0]["pass_grid"]
         body += table(["down", "to go", "actual pass rate", f"{names.get(k0, k0)}", "raw state"],

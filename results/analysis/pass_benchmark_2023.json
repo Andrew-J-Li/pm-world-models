@@ -1,0 +1,5 @@
+{"source": "Colab cpu session, 2026-11-30; train 2016-2022, eval 2023 run/pass plays with a down (n=35474, pass share 0.582). Script inline in docs/RESULTS.md R28.",
+ "base_rate": {"log_loss": 0.6798, "acc": 0.582},
+ "nflfastR_xpass_benchmark_only": {"log_loss": 0.5645, "acc": 0.696},
+ "gbm_situation": {"log_loss": 0.5640, "acc": 0.692},
+ "gbm_situation_plus_shotgun_nohuddle": {"log_loss": 0.5429, "acc": 0.720}}

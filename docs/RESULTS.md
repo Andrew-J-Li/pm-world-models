@@ -755,3 +755,28 @@ window models have 0 sensitivity to tokens outside their window.
   This is consistent with R22: the JEPA ≈ untrained encoder.
 
 The D71 candidate decision waits for round 13's size sweep.
+
+## R28 — Can the next play call be predicted? Yes, about as well as anyone; our linear probe understated it
+
+Benchmark on 2023 run/pass plays (n = 35,474, 58.2% pass). Trees are trained on 2016–2022.
+`results/analysis/pass_benchmark_2023.json`.
+
+| predictor | log loss | accuracy |
+|---|---|---|
+| base rate | 0.680 | 58.2% |
+| our linear probe: raw state / latent (interpret) | 0.635 / 0.616 | – |
+| gradient-boosted trees, situation only | 0.564 | 69.2% |
+| nflfastR xpass (benchmark only; forbidden as an input) | 0.565 | 69.6% |
+| trees, situation + shotgun + no-huddle | 0.543 | 72.0% |
+
+**Findings:**
+- The interpret probe is linear by design (it tests linear decodability). Pass/run is strongly
+  nonlinear in the situation.
+- ~70% accuracy from the situation alone matches nflfastR's dedicated model. Teams mix calls,
+  so the ceiling is low.
+- Pre-snap formation (shotgun, no-huddle) is legal pre-snap information and adds ~3 points of
+  accuracy. Our tokens hold play t's shotgun only as the action, never as an encoder input.
+
+**Follow-ups:**
+1. A nonlinear (tuned-MLP) pass probe on the latents vs the untrained control.
+2. Pre-snap formation (shotgun, no-huddle; personnel 2016–25) as a state input.
