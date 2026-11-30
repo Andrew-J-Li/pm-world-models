@@ -208,3 +208,12 @@ rather than as a recommendation.
 the Kalshi backtest. The cut order (D17) was followed. The counterfactual
 instability (R8) argues for a stochastic predictor and multi-seed agreement before
 running the 4th-down analysis, so doing it now would not have been principled anyway.
+
+**D35. Post-hoc check C1: nonlinear readout (pre-registered before running).** Question:
+is the gap to LightGBM (R7) about the representation or the readout? Method: the same
+MLP (2×256, GELU, dropout 0.1, AdamW, early stopping on val log loss, max 20 epochs)
+trained on (a) the raw 19 pre-snap features and (b) z for each frozen checkpoint
+(random init; none s0; EMA, SIGReg, VICReg s0–2). Trained on a 1M-token train sample,
+stopped on val, test reported once. Primary comparison: MLP(z) − MLP(features),
+paired game bootstrap on test. This is labeled post-hoc: it was motivated by R7, so
+it is exploratory, not confirmatory.
