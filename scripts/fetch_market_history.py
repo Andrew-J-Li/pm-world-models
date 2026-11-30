@@ -69,8 +69,10 @@ def kalshi(out_dir):
         d = get(path) or {}
         for c in d.get("candlesticks", []):
             b, a = c.get("yes_bid") or {}, c.get("yes_ask") or {}
-            rows.append((t, c["end_period_ts"], b.get("close"), a.get("close"), (c.get("price") or {}).get("close"),
-                         c.get("volume"), m.get("result")))
+            pr = c.get("price") or {}
+            # historical endpoint uses close/volume; live-market endpoint uses close_dollars/volume_fp
+            rows.append((t, c["end_period_ts"], b.get("close", b.get("close_dollars")), a.get("close", a.get("close_dollars")),
+                         pr.get("close", pr.get("close_dollars")), c.get("volume", c.get("volume_fp")), m.get("result")))
         n_ok += bool(d.get("candlesticks"))
         time.sleep(0.12)
     df = pd.DataFrame(rows, columns=["ticker", "end_ts", "yes_bid_close", "yes_ask_close", "price_close", "volume", "result"])
@@ -118,6 +120,9 @@ def polymarket(out_dir):
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    kalshi(out)
-    polymarket(out)
+    which = sys.argv[2] if len(sys.argv) > 2 else "both"
+    if which in ("both", "kalshi"):
+        kalshi(out)
+    if which in ("both", "polymarket"):
+        polymarket(out)
     print("FETCH_DONE")
