@@ -225,6 +225,38 @@ def main():
     irtd = fund["impulse_response"]["TD"] if fund else None
     body = head("Data", "Twenty-eight seasons of plays, four weeks of Kalshi",
                 "Everything the models see, with exact counts and coverage. Raw data stays in Azure and Google Drive.")
+    ip = jl(f"{R}/eval/injury_parse.json") or {}
+    if ip:
+        eras = [("1999", ["1999"]), ("2000–2004", [str(y) for y in range(2000, 2005)]), ("2005–2008", [str(y) for y in range(2005, 2009)]),
+                ("2009–2019", [str(y) for y in range(2009, 2020)]), ("2020–2026", [str(y) for y in range(2020, 2027)])]
+        irows = []
+        for lab, ys in eras:
+            ys = [y for y in ys if y in ip]
+            men = sum(ip[y]["injury_mentions"] for y in ys); inj = sum(ip[y]["injuries"] for y in ys); g = sum(ip[y]["games"] for y in ys)
+            pk = [ip[y]["position_known"] for y in ys if ip[y]["position_known"] is not None]
+            ws = [ip[y]["with_status"] for y in ys if ip[y]["with_status"] is not None]
+            irows.append([lab, f"{inj/men:.0%}" if men else "–", f"{min(pk):.0%}–{max(pk):.0%}" if pk else "–", f"{inj/g:.1f}",
+                          f"{min(ws):.0%}–{max(ws):.0%}" if ws else "–", "yes" if inj / max(men, 1) >= 0.8 else "no (zeroed)"])
+        injury_table = table(["seasons", "parse rate", "position known", "injuries / game", "with return status", "text features used"], irows) + src("<code>results/eval/injury_parse.json</code> (<code>scripts/build_injury.py</code>, <code>nflwm/injury.py</code>, D68)")
+    else:
+        injury_table = ""
+    injury_html = f"""<h2>Injuries</h2>
+<p><b>Play-by-play has no injury columns.</b> Injuries are free text in the play description, and the format changes over the years:</p>
+<ul><li>2006+: <i>"CAR-55-D.Morgan was injured during the play. His return is Questionable."</i></li>
+<li>2016 variant: <i>"No. 77 - Cordy Glenn (BUF) injured."</i></li>
+<li>2002–2004: <i>"GB #88 (Franks) injured on play"</i>, <i>"Arizona #28 Duane Starks injured on the play."</i></li>
+<li>Returns: <i>"** Injury Update: LAC-99-J.Caldwell has returned to the game."</i></li></ul>
+<p><b>How we parse it</b> (<code>nflwm/injury.py</code>, D68):</p>
+<ol class="steps">
+<li><b>Injury events:</b> team, jersey and name, from every format above. Team cities and nicknames are mapped to codes; pre-game injuries are ignored.</li>
+<li><b>Who is out right now:</b> a player is out from the play after his injury until either a logged return or his <i>reappearance</i> in a later play's text (as carrier, target, tackler, penalised player), whichever comes first. "Will not return" keeps him out for the game. About a quarter of logged returns have no earlier injury line; those can't be used causally.</li>
+<li><b>Position:</b> from nflverse weekly rosters by season, team and jersey number (2002+), falling back to the name.</li>
+<li><b>Features at each snap,</b> home minus away, from strictly earlier plays: players currently out by group (QB, RB/WR/TE, OL, DL, LB, DB, total), and <b>QB changed</b> (the team's latest passer differs from its first passer of the game; from player ids, so it covers injuries and benchings in every season).</li>
+<li><b>Coverage rule, fixed in advance:</b> text features are used only in seasons where the parser reads at least 80% of injury mentions (2005+). Earlier seasons are zeroed and flagged unavailable.</li>
+<li><b>Not used: "His return is Questionable/Probable".</b> It appears on 30–48% of injuries up to 2022 and almost never from 2024, so a model would learn a signal that disappears at test time.</li></ol>
+{injury_table}
+<p class="muted">The pregame QB state already follows whoever is actually throwing: at each snap it uses the team's most recent passer in this game. Status: the ablation (best ladder model ± injury state, 3 seeds) is queued. Weekly injury reports (out / doubtful) are not used; they are published before kickoff, so they would be a legal pregame input.</p>"""
+
     body += f"""<div class="stats">
  <div class="stat"><div class="v">{nfv['pbp']['rows']:,}</div><div class="k">play-by-play rows, 1999 → 2026 wk 12 ({nfv['pbp']['plays_with_play_type']:,} with a play type)</div></div>
  <div class="stat"><div class="v">{nfv['pbp']['games']:,}</div><div class="k">games: train 6,404 · val 285 · test 569 (ties dropped)</div></div>
@@ -246,15 +278,14 @@ def main():
 <li><b>Kalshi tape → NFL extract.</b> The collector's "football" folders held every sport. NFL series were filtered on Azure, split by market type, and kept byte-identical: 1,195 source hours, 13,524 output files, 0 failures.</li>
 <li><b>Extract → moneyline quote series.</b> Last home-team yes bid/ask per second for the 49 in-window games: 3.34M quote-seconds across 98 tickers.</li>
 </ol>
-<h2>Injuries</h2>
-<p><b>Play-by-play has no structured injury fields.</b> Injuries appear only as text in the play description. In 2026 (178 games) about 5 plays per game mention an injury, in two forms:</p>
-<ul><li><i>"LAC-99-J.Caldwell was injured during the play."</i></li>
-<li><i>"** Injury Update: LAC-20-C.Hart has returned to the game."</i> (421 return/ruled-out updates)</li></ul>
-<p><b>What the models use:</b></p>
-<ul><li><b>In-game:</b> a single 0/1 flag on the previous play's outcome ("someone was injured on the last play"; <code>nflwm/seq.py</code>, regex on the description). The model is not told who was hurt, their position, or whether they came back.</li>
-<li><b>Pregame:</b> the QB state follows the quarterback who actually starts. A backup starting because of injury brings his own (usually weaker) state, which captures the largest injury effect. Team ratings are not adjusted for other missing players.</li>
-<li><b>Not used:</b> nflverse's weekly injury reports (out / doubtful / questionable). Practice and game-status reports are a possible pregame input; they are published before kickoff, so they would be legal.</li></ul>
-<p class="muted">The most valuable in-game signal would be "the starting QB has left the game". It can be read without parsing injury text: the passer on later dropbacks is a different player. Not yet built.</p>
+<h2>Penalties</h2>
+<p>nflverse marks a play with <code>penalty = 1</code> when a flag is thrown, and gives the type, team and yards in separate columns. Penalties reach our tokens in three ways:</p>
+<ul><li><b>Penalty that wipes out the play</b> (offensive holding "– No Play", false start, delay of game, encroachment): the row's play type is <code>no_play</code> and <code>yards_gained</code> is 0. The token shows "no play + penalty flag". The run or pass that was actually run is not kept, and neither is the play call.</li>
+<li><b>Penalty added to a play that stands</b> (e.g. 15-yard unnecessary roughness after a 21-yard catch): the play keeps its type and yards, plus the penalty flag. The penalty yards are not in <code>yards_gained</code>.</li>
+<li><b>Through the next pre-snap state:</b> the enforcement (new field position, down, distance, automatic first down) shows up exactly in the following token's state, so the model always knows <i>where the ball ended up</i>, even though it doesn't know <i>why</i>.</li></ul>
+<p>2026 profile (178 games): 2,498 plays with a penalty, 1,821 of them <code>no_play</code>; 49 declined (still flagged 1). Most common: offensive holding 492, false start 478, defensive pass interference 202, delay of game 154, unnecessary roughness 129.</p>
+<p class="muted"><b>Not used:</b> penalty type, which team was flagged, and penalty yards. Also, timeouts are <code>no_play</code> rows too (1,325 in 2026). They become tokens with no outcome, which pads the sequence but carries the timeout count change in the next state.</p>
+{injury_html}
 <h2>Data augmentation: home/away flip</h2>
 <p>Every token is written from the <b>home team's</b> perspective, so a model could learn "home" as a shortcut and see each game from only one side. The flip augmentation shows each training game from the other side half the time. It is used only by the supervised transformer (S5 v2, <code>--flip</code>), not by the JEPA or the MLP baselines. Code: <code>scripts/train_sup2.py</code>, <code>flip()</code>.</p>
 <ol class="steps">
@@ -324,10 +355,52 @@ def main():
 <figure><div class="chart" id="ir1s"></div><figcaption>Mean move of the moneyline mid toward the scoring team after a touchdown, in cents, every second, relative to 5 s before the touchdown's nflverse timestamp, with a 95% band (±1.96 SE). Negative seconds are the placebo. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>scripts/kalshi_reprice.py</code>, D66).</figcaption></figure>
 <h3>Original 5–300 s view (not censored)</h3><figure><div class="chart" id="ir"></div>""", 1)
             script_f += (f"lineChart(document.getElementById('ir1s'),[{{name:'mean',color:'accent',pts:{json.dumps(mean)}}},"
-                         f"{{name:'95% low',color:'c4',pts:{json.dumps(lo)}}},{{name:'95% high',color:'c4',pts:{json.dumps(hi)}}}],{{xlabel:'seconds after the touchdown timestamp',ylabel:'¢'}});")
+                         f"{{name:'95% low',color:'c4',pts:{json.dumps(lo)},dots:false,dash:'4 3'}},{{name:'95% high',color:'c4',pts:{json.dumps(hi)},dots:false,dash:'4 3'}}],{{xlabel:'seconds after the touchdown timestamp (dot = 1 s)',ylabel:'¢',xticks:{json.dumps(list(range(-30, cut, 5)))},xfmt:v=>(v>0?'+':'')+v}});")
     else:
         body += pending("Running (D45-A): impulse response of the moneyline around touchdowns and field goals with a negative-lag placebo, market calibration, and the cost wall (fee + half-spread by price).")
         script_f = ""
+    # ---- repricing by touchdown length (R25)
+    rp2 = jl(f"{R}/eval/kalshi_reprice_1s.json")
+    if rp2 and rp2.get("by_length"):
+        cut2 = int(rp2["gap_s"]["min"])
+        cols2 = {"short (<=5 yds)": "c3", "medium (6-29)": "c2", "long (30+)": "accent"}
+        ser2 = [{"name": f"{k} (n={v[0]['n']})", "color": cols2[k], "pts": [[r["lag"], round(r["mean"], 3)] for r in v if r["lag"] < cut2 and r["mean"] is not None], "dots": False}
+                for k, v in rp2["by_length"].items()]
+        body = body.replace('<h3>Original 5–300 s view (not censored)</h3>', """<h3>Is the 4–6 s delay just the length of the play?</h3>
+<p>No. The nflverse timestamp marks the snap. A 1-yard touchdown is over about 2 s later, a 50-yard one 8–10 s later. If the delay were the play itself, short touchdowns would move first. All three groups start at about 4–6 s, so goal-line scores show a <b>2–4 s reaction lag</b>. Long touchdowns move <i>during</i> the run, as the runner breaks free. Short ones move less (about 3¢) because a first-and-goal was already mostly priced in. The lag could be trader and feed latency (TV runs behind live), a ~2 s timestamp offset, or our 1 s capture; these can't be separated without an independent clock (R25).</p>
+<figure><div class="chart" id="irlen"></div><figcaption>Mean move toward the scorer by touchdown length (yards gained or returned), every second, cut off before the earliest next snap. Source: <code>results/eval/kalshi_reprice_1s.json</code> (<code>by_length</code>).</figcaption></figure>
+<h3>Original 5–300 s view (not censored)</h3>""", 1)
+        script_f += f"lineChart(document.getElementById('irlen'),{json.dumps(ser2)},{{xlabel:'seconds after the touchdown timestamp',ylabel:'¢',xticks:{json.dumps(list(range(-30, cut2, 5)))},xfmt:v=>(v>0?'+':'')+v}});"
+    # ---- team / QB state (D49, D61, D62; ladder R24)
+    lad = {}
+    for arm in ("", "_state", "_state_resetteam", "_state_resetall"):
+        vals = [jl(f"{R}/eval/ladder_v2_s{i}_mt_flip_novegas{arm}_cos.json") for i in range(3)]
+        vals = [v["best_val_ll"] for v in vals if v]
+        if len(vals) == 3:
+            lad[arm] = vals
+    body += """<h2>4 · Who is playing: current team and QB strength</h2>
+<p>The game state says nothing about <i>who</i> is playing. A tied game in the 4th quarter is not 50/50 if one side is much better. We give the models each team's and quarterback's strength <b>as of kickoff</b>, computed only from earlier games, with no fixed per-team or per-season identity (D61). Code: <code>nflwm/strength.py</code>; built per play by <code>scripts/build_state_seq.py</code>. It uses only raw yards, downs, scores, turnovers and sacks; no nflfastR model outputs.</p>
+<ol class="steps">
+<li><b>Elo rating per team.</b> After each game: rating change = K × margin multiplier × (result − expected), with K = 20 and a 48-point home-field bonus in the expectation. The margin multiplier grows with the point margin, damped for heavy favourites. Computed from play-by-play final scores (so team codes always match the plays).</li>
+<li><b>Team efficiency rates</b>, offense and defense separately: yards per play, success rate, points per drive, turnover rate. These are exponentially weighted over games (half-life 6 games), so recent form counts most. Each is shrunk toward the league mean with 30 pseudo-plays, so a team with few games isn't extreme.</li>
+<li><b>QB state follows the player, not the team.</b> Yards per dropback, success rate, sack rate and interception rate, weighted by games played and shrunk to the league mean with 150 pseudo-dropbacks. A traded or benched QB takes his numbers with him; a backup starter brings his own.</li>
+<li><b>Which QB counts, causally:</b> at each snap, the passer on the team's most recent earlier pass in this game. Before the team's first pass, it's whoever had the most dropbacks in its previous game. So if the starter leaves mid-game, the QB state switches to the replacement on his first dropback.</li>
+<li><b>What the model gets:</b> home minus away for each: Elo difference, 8 team-rate differences, 4 QB differences, plus a "both QBs known" flag. All are standardised on 1999–2022 and attached to every play of the game.</li>
+<li><b>Offseason:</b> between seasons each team's Elo and rates keep ⅔ of their distance from the league average (⅓ regression), because rosters change but not completely. QB numbers carry over unchanged.</li>
+</ol>"""
+    if len(lad) == 4:
+        m0 = sum(lad[""]) / 3
+        rows_l = []
+        for arm, lab in (("", "no team/QB state"), ("_state", "<b>A: ⅔ carried over the offseason</b> (used)"),
+                         ("_state_resetteam", "B: team state reset to league average"), ("_state_resetall", "C: team and QB state reset")):
+            v = lad[arm]
+            mm = sum(v) / 3
+            rows_l.append([lab, " / ".join(f"{x:.4f}" for x in v), f4(mm), "—" if arm == "" else f"{mm - m0:+.4f}"])
+        body += ("<h3>Does it help, and does carrying it over the offseason matter?</h3>"
+                 "<p>The S5 v2 transformer with no market inputs, 3 seeds, validation 2023 (lower is better). Same training for every row (ladder round 9).</p>"
+                 + table(["team/QB state", "seeds", "mean", "Δ vs none"], rows_l, hl=(1,))
+                 + "<p><b>Reading it.</b> Current strength helps (−0.004). Carrying it over the offseason is essential: resetting to the league average each September is <i>worse than having no state at all</i>, because early-season estimates from a handful of games are noise without the prior. Validation only; the test set is scored once at the end.</p>"
+                 + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas{,_state,_state_resetteam,_state_resetall}_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, D62)"))
     page("fundamentals.html", body, script_f)
 
     # ================= JEPA
@@ -379,18 +452,25 @@ def main():
             ep = r["epochs"] if every else [e for e in r["epochs"] if "probe_val" in e]
             out.append({"name": f"seed {r['args']['seed']}", "color": cols[i % 3], "pts": [[e["epoch"], round(f(e), 6)] for e in ep], "dots": not every})
         return json.dumps(out)
+    ratio_series = json.loads(cser(lambda e: e['rep_val']['std_min'] / e['rep_val']['std_mean']))
+    _none = jl(f"{R}/jepa/none_s0_lam1.0.json")
+    if _none:
+        ratio_series.append({"name": "no regularizer (collapsed), seed 0", "color": "neg", "dash": "4 3", "dots": False,
+                             "pts": [[e["epoch"], round(e["rep_val"]["std_min"] / e["rep_val"]["std_mean"], 4)] for e in _none["epochs"] if "rep_val" in e]})
     curves_script = (f"lineChart(document.getElementById('c_train'),{cser(lambda e: e['train']['pred'], True)},{{xlabel:'epoch',ylabel:'train loss'}});"
                      f"lineChart(document.getElementById('c_val'),{cser(lambda e: e['val_pred_loss'])},{{xlabel:'epoch',ylabel:'val loss'}});"
                      f"lineChart(document.getElementById('c_wp'),{cser(lambda e: e['probe_val']['wp_probe_val_logloss'])},{{xlabel:'epoch',ylabel:'log loss'}});"
                      f"lineChart(document.getElementById('c_rk'),{cser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
-                     f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});")
+                     f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
+                     f"lineChart(document.getElementById('c_ratio'),{json.dumps(ratio_series)},{{xlabel:'epoch',ylabel:'min ÷ mean std',ymin:0}});")
     curves_html = (f"<h2>Training curves: {mcard(cur_name, 'jepa_ema_noid' if not done_runs else 'jepa_ema_noid')}</h2><p>{cur_note} "
                    "Train loss is the JEPA prediction loss (MSE between predicted and EMA-target latents), logged every epoch. The others are measured on 2023 every 5 epochs.</p>"
                    '<h3>JEPA objective on the training set (1999–2022)</h3><figure><div class="chart" id="c_train"></div><figcaption>The self-supervised loss the JEPA minimises: MSE between the predicted latent ẑ(t+k) and the EMA target encoder&#39;s z(t+k). Logged every epoch. Not a win-probability metric.</figcaption></figure>'
                    '<h3>JEPA objective on the validation set (2023)</h3><figure><div class="chart" id="c_val"></div><figcaption>Same latent-prediction MSE, on 2023 games, every 5 epochs. It falls partly because the latent shrinks over training (see the std chart below), so it is not comparable across methods (D27). Not a win-probability metric.</figcaption></figure>'
                    '<h3>Win-probability log loss of a linear probe on the frozen latent (2023)</h3><figure><div class="chart" id="c_wp"></div><figcaption>The number we care about: a logistic regression from z(t) to "home team wins", fit on training games and scored on 2023, every 5 epochs. Lower is better. It barely moves after epoch 1.</figcaption></figure>'
                    '<h3>Collapse check: effective rank of the latent (RankMe, 2023)</h3><figure><div class="chart" id="c_rk"></div><figcaption>How many of the 256 latent dimensions are in use. Falling toward 1 would mean collapse.</figcaption></figure>'
-                   '<h3>Collapse check: spread of the latent (mean per-dimension std, 2023)</h3><figure><div class="chart" id="c_sd"></div><figcaption>Average standard deviation of each latent dimension across plays. Falling to 0 would mean collapse.</figcaption></figure>'
+                   '<h3>Scale of the latent (mean per-dimension std, 2023)</h3><figure><div class="chart" id="c_sd"></div><figcaption>Average standard deviation of each latent dimension across plays. <b>This falls for every JEPA:</b> the prediction loss is smaller when all latents are smaller, so the whole space shrinks. Read it with the next chart and RankMe. A uniform shrink keeps the information; collapse makes some dimensions die and the probe get worse.</figcaption></figure>'
+                   '<h3>Collapse check, scale-free: smallest ÷ average dimension std (2023)</h3><figure><div class="chart" id="c_ratio"></div><figcaption>A uniform shrink leaves this ratio flat or rising; collapse drives it toward 0 as some dimensions die. Dashed red: the no-regularizer JEPA, which did collapse (its probe got worse), for reference.</figcaption></figure>'
                    + src(", ".join(f"<code>results/jepa/{t}.json</code>" for t in cur_tags) + " (<code>scripts/train_jepa.py</code>)"))
     # ---- procedural explanation of the current best JEPA (numbers read from its run log)
     pb = final(cur_tags[0])
@@ -564,7 +644,7 @@ def main():
     page("winprob.html", body)
 
     # ================= football IQ (interpretability)
-    it = jl(f"{R}/eval/interpret.json")
+    it = jl(f"{R}/eval/interpret_nomarket.json")  # D58: no-market encoders
     body = head("Interpretability", "Does the JEPA understand football?",
                 "Probes and counterfactual sweeps on 2023 games, always shown next to the real outcomes and an untrained-encoder control.")
     import site_tokens as STK
@@ -575,7 +655,7 @@ def main():
         body += tok_html
     if it:
         enc = [k for k in it if isinstance(it[k], dict) and "field_sweep" in it[k]]
-        names = {"ema_s0_lam1.0_m0.996": "JEPA (EMA)", "ema_s0_noplay_noteam_lam1.0_m0.996": "JEPA, no IDs", "rand_init_s0": "untrained control"}
+        names = {"ema_s0_noplay_noteam_novegas_lam1.0_m0.996": "JEPA (EMA, no IDs, no market)", "sigreg_s0_noplay_noteam_novegas_lam1.0": "JEPA (SIGReg, no IDs, no market)", "rand_init_nomarket": "untrained control (no market)"}
         bins10 = lambda curve: [(lo, lo + 10, float(np.mean([c["wp"] for c in curve if lo < c["yardline_100"] <= lo + 10])))
                                 for lo in range(0, 100, 10)]
         emp = [(e["yd_lo"], e["yd_hi"], e["home_win"]) for e in it["empirical_field_winrate_home_offense_1st10"]]
