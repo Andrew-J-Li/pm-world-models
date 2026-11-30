@@ -295,3 +295,26 @@ Findings:
    linear-probe effect).
 4. The best WP model in this project is a plain MLP on hand-crafted pre-snap features
    (test 0.4466, better than LightGBM's 0.4481).
+
+## Correction — nflfastR "in-sample" label
+
+R1 and R7 labelled nflfastR's `vegas_home_wp` as "(ref, in-sample)". That was an
+assumption: the seasons nflfastR's WP model was trained on are not documented in the
+data, so they *may* overlap 2024–25. The label is now "external reference model;
+training seasons unverified". Direction is unchanged: on the 90,913 test plays it
+scores 0.4432 vs our best (features MLP, R10) 0.4466 (Brier 0.1469 vs 0.1479). The
+paired CI for that gap has not been computed yet (comparison MDE ≈ 0.008).
+
+## R11 — S3b: value of the pregame Vegas inputs (test 2024–25)
+
+`scripts/kalshi_backtest.py::wp_test_no_vegas`. Same MLP config (D37), train
+1999–2022, early stopping on 2023:
+- with Vegas: 0.4472
+- **without** spread_line / total_line / spread_x_time_frac: **0.4835**
+- paired Δ +0.036, game-bootstrap CI lower bound +0.020 (excludes 0; upper bound
+  truncated in the log, so the full JSON comes from the re-run)
+
+The pregame line carries ≈0.036 log loss of information. This is the ceiling for
+roster features in a no-Vegas model, and it is ≫ the MDE (≈0.008), so building
+roster-capability features is justified (D47 rules). The no-Vegas MLP matches
+nflfastR's spread-free WP (0.4841).

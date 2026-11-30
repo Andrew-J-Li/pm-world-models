@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><a class="l" href="index.html">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="fundamentals.html">Fundamentals</a><a class="l" href="jepa.html">JEPA</a><a class="l" href="probes.html">Probes</a><a class="l" href="winprob.html">Win probability</a><a class="l" href="counterfactuals.html">Counterfactuals</a><a class="l" href="kalshi.html" aria-current="page">Kalshi</a><a class="l" href="limits.html">Limits</a></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">Kalshi</div><h1>Can a WP model beat the NFL moneyline?</h1><p class="lede">Model vs market on 49 in-game NFL games, then a hold-to-settlement backtest. The primary model has no Vegas inputs.</p></header><div class="pending">Running: calibration of the no-Vegas MLP vs the Kalshi mid on in-game states (tuned on weeks 2–3, tested on weeks 4–5), then a hold-to-settlement backtest with fees, depth-capped size, per-week results and game-clustered errors. The clock alignment check (Data page) must pass first.</div>
+<footer>nflverse play-by-play 1999–2026 · train 1999–2022 · val 2023 · test 2024–25 (each frozen config evaluated once) · Kalshi NFL tape 2026-09-15 → 10-09 · CIs: paired game-level bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>{}</script>
+</body></html>
