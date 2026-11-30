@@ -217,3 +217,10 @@ trained on (a) the raw 19 pre-snap features and (b) z for each frozen checkpoint
 stopped on val, test reported once. Primary comparison: MLP(z) − MLP(features),
 paired game bootstrap on test. This is labeled post-hoc: it was motivated by R7, so
 it is exploratory, not confirmatory.
+
+**D36. Stopping point (2026-11-30, ~16:30 UTC).** The GPU session is stopped. Total
+compute: Colab ≈ 9–10 of 100 units; Azure ≈ $7–8. C1 is reported as inconclusive
+(R9). The next principled steps, not started: (1) game-grouped nonlinear readout;
+(2) stochastic predictor + multi-seed agreement before any counterfactual or 4th-down
+claims; (3) Kalshi backtest on weeks 4–5 using the plain-features MLP as the
+strongest WP model.

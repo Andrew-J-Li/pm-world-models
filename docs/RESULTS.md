@@ -229,3 +229,36 @@ ideally a stochastic predictor), which we do not have.
 Also noted: the "actual" action was encoded as *pass short middle*, but the play was
 *short right*. This is a minor encoding error. Location has a small effect on k=1
 predictions, and it doesn't change the sign disagreement.
+
+## R9 — Post-hoc C1 (D35): MLP readout on features vs z — INCONCLUSIVE, informative failure
+
+Same MLP (2×256) on raw features vs on frozen z, early-stopped on val, test once.
+Output: `results/eval/mlp_probe_11ckpts.json`.
+
+| Input | Test LL | Val LL |
+|---|---|---|
+| raw 19 features | **0.4466** (better than LightGBM 0.4481) | 0.4523 |
+| z: random init | 0.4592 | 0.4641 |
+| z: none s0 | 0.4594 | 0.4648 |
+| z: SIGReg s0/s1/s2 | 0.4638 / 0.4674 / 0.4604 | 0.465 / 0.465 / 0.466 |
+| z: EMA s0/s1/s2 | **0.5346 / 0.5336 / 0.4952** | 0.519 / 0.519 / 0.502 |
+| z: VICReg s0/s1/s2 | **0.5168 / 0.5149 / 0.4804** | 0.500 / 0.502 / 0.469 |
+
+The MLP on EMA/VICReg latents is far *worse* than the linear probe and is already bad
+on val. This is the game-identity memorization from D18 under a more flexible readout:
+the label is constant within a game, and these latents carry enough
+team/player/season identity to memorize the 6,404 training games. Early stopping can't
+help, because overfitting starts in epoch 1. SIGReg's latent and the low-information
+ones (random init, collapsed) don't show it.
+
+Takeaways:
+1. The check does **not** answer representation vs readout. A fair nonlinear readout
+   needs game-level regularization: training on one token per game per step,
+   group-dropout of identity dimensions, or grouped early stopping. That's left as
+   future work.
+2. **EMA and VICReg latents contain strong, non-generalizing identity information;
+   SIGReg's isotropic-Gaussian latent does not.** This fits R7 (SIGReg and VICReg
+   PCs combine better with trees than EMA's) only partly: VICReg is isotropic but
+   still memorizable. So it's isotropy plus SIGReg's normality constraint, not
+   isotropy alone. Single post-hoc check; treat as a hypothesis.
+3. A plain MLP on the 19 hand features is the strongest WP model we have (0.4466 test).
