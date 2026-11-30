@@ -450,3 +450,18 @@ seasons; val/test ratings are run forward on realized results. Plan, judged on v
 (1) fit the 4 constants to pregame log loss on train; (2) Elo as a WP-MLP input,
 trained jointly; (3) an "Elo-RNN" with a vector team state and a learned update rule.
 Proceed only if S7 shows Elo carries signal in the no-Vegas model.
+
+**D54. Next JEPA ablations (pre-registered, queued after rounds 3–4).** All use the
+no-identity encoder, D23 protocol, choices on 2023, test once, paired game bootstrap.
+- **A1:** no-ID EMA and SIGReg, seeds 1–2 (confirm R16 across 3 seeds). *Claim allowed:*
+  "tied with hand features" only if the 3-seed mean grid-MLP test Δ CI includes 0.
+- **A2:** no-ID + as-of-kickoff state tokens (S7 team/QB state replacing IDs), 3 seeds.
+- **A3:** no-ID + no-Vegas tokens, 3 seeds; reference = no-Vegas MLP (0.4835).
+- **A4:** dynamic-only JEPA targets (clock/score/static fields masked from the target
+  latent), 2 seeds.
+- **A5:** scale (8 layers × 512), no IDs, 2 seeds.
+- **A6:** SIGReg reference form (D44), no IDs, λ ∈ {0.02, 0.05, 0.1}, seed 0.
+- **A7:** stochastic counterfactuals (goal-line + Lynch) on no-ID action encoders,
+  3 seeds.
+Sourcing rule: every result is reported with checkpoint tag, script, results JSON and
+RESULTS section. The site carries model cards (Models page).
