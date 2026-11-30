@@ -30,6 +30,10 @@ _spec.loader.exec_module(P)
 ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
 SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
 TAGS = os.environ.get("TAGS", ",_inj,_px").split(",")
+SUB = os.environ.get("SUB") == "1"  # D73: add the strictly pre-snap submodel features as an extra arm
+SUB_DIR = os.environ.get("SUB_DIR", f"{ROOT}/data/subfeat")
+SUB_COLS = ["p_pass", "exp_yards", "p_series", "p_drive_td", "p_drive_fg", "p_drive_punt", "p_drive_turnover",
+            "p_drive_endhalf", "exp_drive_pts", "h_exp_drive_pts", "h_exp_yards"]
 SPL = ("train", "val")
 
 
@@ -55,19 +59,26 @@ def main():
             xs[(tag, k)] = xstate_frame(F.SPLITS[k], tag)
     # identical rows for every input: join all xstate variants
     J = {}
+    if SUB:
+        sf = F.CV_SUFFIX if F.CV_SUFFIX and F.CV_SUFFIX != "_cv2023" else "_main"
+        subdf = pl.read_parquet(f"{SUB_DIR}/sub{sf}.parquet").with_columns(pl.col("play_id").cast(pl.Int64))
     for k in SPL:
         j = st[k]
         for tag in TAGS:
             j = j.join(xs[(tag, k)][0], on=["game_id", "play_id"], how="inner")
+        if SUB:
+            j = j.join(subdf, on=["game_id", "play_id"], how="inner")
         J[k] = j
     print("rows", {k: J[k].height for k in SPL}, flush=True)
     sub = rng.choice(J["train"].height, min(1_000_000, J["train"].height), replace=False)
     y = {k: J[k]["label"].to_numpy() for k in SPL}
     base = list(dict.fromkeys(F.FEATURES_NOVEGAS))
     arms = {"feat": base}
-    names = {"": "feat+state", "_inj": "feat+state+injury", "_px": "feat+state+penalty/playcall"}
+    names = {"": "feat+state", "_inj": "feat+state+injury", "_px": "feat+state+penalty/playcall", "_qbg": "feat+state(qbg)"}
     for tag in TAGS:
         arms[names.get(tag, tag)] = base + xs[(tag, "train")][1]
+    if SUB:  # D73 stacked arm: first state tag + submodel features
+        arms[names.get(TAGS[0], TAGS[0]) + "+sub"] = base + xs[(TAGS[0], "train")][1] + SUB_COLS
     rep = {}
     for arm, cols in arms.items():
         X = {k: J[k].select(cols).to_numpy().astype(np.float64) for k in SPL}
