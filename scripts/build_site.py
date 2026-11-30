@@ -310,7 +310,12 @@ def main():
                                      ("no teams" if a.get("no_teams") else ""), (f"k={a['horizons']}" if a.get("horizons") else ""),
                                      (f"MDN{a['mdn']}" if a.get("mdn") else ""), (f"from {a['train_from']}" if a.get("train_from") else "")) if x)
         st_ = "λ=" + str(a["lam"]) if a["reg"] in ("vicreg", "sigreg") else ("m=" + str(a.get("ema", "")) if a["reg"] == "ema" else "–")
-        runs.append([t, a["reg"], st_, a["seed"], flags or "–", f'{r["epochs"][-1]["epoch"]}/{a["epochs"]}' + ("" if done else " (running)"),
+        meth = {"ema": "EMA", "vicreg": "VICReg", "sigreg": "SIGReg", "none": "none"}.get(a["reg"], a["reg"])
+        label = (f'<span title="{t}">{meth} {st_ if st_ != "–" else ""}</span>'.replace(" </span>", "</span>")
+                 + (f'<br><small class="muted">{flags}</small>' if flags else ""))
+        if not a["epochs"]:
+            label = f'<span title="{t}">untrained control</span>' + (f'<br><small class="muted">{flags}</small>' if flags else "")
+        runs.append([label, a["seed"], f'{r["epochs"][-1]["epoch"]}/{a["epochs"]}' + ("" if done else "*"),
                      f4(e["probe_val"]["wp_probe_val_logloss"]), f'{e["rep_val"]["rankme"]:.0f}', f'{e["rep_val"]["std_mean"]:.3f}'])
     body = head("Model", "A JEPA world model over plays, and two ways it collapses",
                 "Encode the game so far, predict the embedding of the game k plays later, and keep the embedding space alive.")
@@ -323,8 +328,8 @@ def main():
 <figure><div class="chart" id="wp"></div><figcaption>Linear-probe win-probability log loss on validation. "none" gets worse the longer it trains.</figcaption></figure>
 <p>1-D projection tests are weak against dimensional collapse. Rank-15 data whose marginal variances stay near 1 scores only 36 on the SIGReg statistic, against roughly 800–1,000 for scale collapse. That explains the λ=0.1 run. The practical rule: track per-dim std <i>and</i> RankMe.</p>
 <h2>All runs</h2>
-{table(["run", "reg", "strength", "seed", "variant", "epochs", "val WP probe", "RankMe", "std"], runs)}{src("<code>results/jepa/&lt;run&gt;.json</code> (<code>scripts/train_jepa.py</code>; RESULTS R3-R5, R16)")}
-<p class="muted">"val WP probe" is a logistic probe on frozen z, fit on 300k train tokens with its penalty chosen on val. Lower is better. Single runs are exploratory; the 3-seed comparison is on Probes.</p>"""
+{table(["run (hover for checkpoint name)", "seed", "epochs", "val WP probe", "RankMe", "std"], runs)}{src("<code>results/jepa/&lt;run&gt;.json</code> (<code>scripts/train_jepa.py</code>; RESULTS R3-R5, R16)")}
+<p class="muted">"val WP probe" is a logistic probe on frozen z, fit on 300k train tokens with its penalty chosen on val. Lower is better; * means still training. Single runs are exploratory; the 3-seed comparison is on Probes.</p>"""
     page("jepa.html", body,
          f"lineChart(document.getElementById('std'),{ser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
          f"lineChart(document.getElementById('rk'),{ser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
@@ -524,8 +529,12 @@ def main():
     ids = ["card-mlp", "card-gbm", "card-enc", "card-obj", "card-act", "card-probe", "card-sup", "card-v2", "card-state", "card-nflfastr"]
     cards.append(("Kalshi market mid (external)", "Midpoint of the best yes bid and ask for the home team's KXNFLGAME market, last quote at or before the snap time + latency.", "n/a", "<code>scripts/extract_kalshi_ml.py</code>", "R13, R14"))
     ids.append("card-market")
-    body += table(["model", "architecture", "trained on", "code", "results"],
-                  [[f'<b id="{i}">{n}</b>', a, d, c, r] for i, (n, a, d, c, r) in zip(ids, cards)])
+    # card grid instead of a 5-column table: no horizontal scrolling at any width
+    body += '<div class="cards">' + "".join(
+        f'<article class="card" id="{i}"><h3>{n}</h3><p>{a}</p><dl>'
+        f'<dt>Trained on</dt><dd>{d}</dd><dt>Code</dt><dd>{c}</dd><dt>Results</dt><dd>{r}</dd></dl></article>'
+        for i, (n, a, d, c, r) in zip(ids, cards)) + '</div>'
+    body += src("<code>docs/DECISIONS.md</code> (design choices D1–D58) and <code>docs/RESULTS.md</code> (R1–R18)")
     page("models.html", body)
 
     # ================= limits
