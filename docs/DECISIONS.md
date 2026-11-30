@@ -348,3 +348,34 @@ team). It is relabeled "draft & player moves" in reports.
   3 seeds per arm. Arm selection on val; test once vs the features MLP (paired
   game bootstrap). Prediction: beats the features MLP only if the CI excludes 0 in
   its favor; otherwise "simple wins" stands.
+
+**D47. S1 interpretation table, fingerprint probe, roster-feature rules (user-supplied
+framework, adopted before S1 test results).**
+- **Interpretation of S1** (val→test gap closes? no-IDs × recency):
+  - Yes/Yes → explicit roster drift → stationary active-roster capability features.
+  - No/Yes → regime shift or implicit fingerprinting → rolling retrains and era
+    normalisation before depth charts.
+  - Yes/No → long-horizon ID lookup → keep IDs stripped; add roster features only
+    if absolute val loss drops materially.
+  - No/No → split noise or readout bottleneck → `--sigreg_ref`, the end-to-end
+    transformer, residual targets.
+  Interim (val only, unfinished): no-IDs 0.4590 vs 0.4629 (helps); recency 0.4675
+  (hurts) → provisionally Yes/No.
+- **Fingerprint probe:** a linear 32-way probe z → offense team, fit on a random half
+  of the 2023 games and scored on the other half. Encoders: with IDs, no IDs,
+  recency. Controls: the same probe on the raw state, with and without the
+  spread/total. Implicit fingerprinting is confirmed if the no-ID z beats the
+  raw-state control by ≥ 2× in accuracy.
+- **Roster-feature rules** (if built):
+  - No player IDs. Use stationary trailing capability vectors per unit (QB, receivers,
+    OL, defense). Model-derived stats (EPA, CPOE) are allowed only as prior-week
+    lagged aggregates.
+  - Snap info only as prior-week rolling shares, plus within-game counts from
+    play-by-play up to t−1.
+  - Pregame depth charts serve the representation; trading claims must come from
+    in-game attrition and load.
+  - Trading-model inputs are restricted to what a live public play-by-play feed shows
+    before the next snap. Participation/FTN stay research-only.
+- **Residual target candidate for S5:** win outcome relative to the pregame
+  spread-implied WP (available 1999+). Kalshi-mid residuals are not trainable
+  (49 games).
