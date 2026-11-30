@@ -1,0 +1,217 @@
+"""S5 (D46): play transformer v2, a deep causal transformer over play tokens trained
+end-to-end, built to address the weaknesses measured so far:
+
+  * no identity embeddings (no team / player ids)            -> identity-drift fix
+  * multi-task heads: win (BCE, primary), final-margin bins, next-play outcome
+                                                              -> denser supervision
+  * home/away flip augmentation with a flip-flag embedding    -> 2x data, symmetry
+  * optional init from a JEPA encoder (fine-tune all)         -> does pretraining help?
+  * optional no-Vegas (zero spread/total inputs)              -> trading-primary
+
+Early stopping on val WIN log loss; one test evaluation vs the features MLP (D37
+config) on identical plays (paired game bootstrap).
+
+    colab exec -s gpu -f scripts/train_sup2.py --env SUP_ARGS="--seed 0 --multitask --flip"
+"""
+
+import argparse
+import json
+import os
+import shlex
+import sys
+import time
+
+sys.path.insert(0, "/content")
+import numpy as np  # noqa: E402
+import polars as pl  # noqa: E402
+import torch  # noqa: E402
+import torch.nn as nn  # noqa: E402
+
+from nflwm import features as F  # noqa: E402
+from nflwm import metrics as M  # noqa: E402
+from nflwm.model import PlayEncoder  # noqa: E402
+from nflwm.seq import STATE_COLS  # noqa: E402
+
+ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
+SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
+dev = "cuda" if torch.cuda.is_available() else "cpu"
+KEYS = ["state", "prev_cat", "prev_num", "prev_players", "mask", "label", "teams"]
+SI = {c: i for i, c in enumerate(STATE_COLS)}
+MARGIN_BINS = np.arange(-40, 41, 1)            # 81 classes, clipped
+YDS_EDGES = torch.tensor([-5, 0, 3, 6, 10, 20])  # 7 yard bins (yards/10 scale below)
+
+
+def load_seq(seasons, margins):
+    parts = [np.load(f"{SEQ}/seq_{s}.npz") for s in seasons]
+    d = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in KEYS}
+    for k in KEYS:
+        if d[k].dtype in (torch.int16, torch.int32, torch.int8) and k != "label":
+            d[k] = d[k].long()
+    gid = np.concatenate([p["game_id"] for p in parts])
+    d["margin"] = torch.tensor([margins.get(g, 0.0) for g in gid], dtype=torch.float32)
+    return d, gid, np.concatenate([p["play_id"] for p in parts])
+
+
+def game_margins(seasons):
+    df = F.load_pbp(seasons, columns=["game_id", "result"]).unique("game_id").drop_nulls()
+    return dict(zip(df["game_id"].to_list(), df["result"].to_list()))
+
+
+class V2(nn.Module):
+    def __init__(self, n_players, n_teams, multitask):
+        super().__init__()
+        self.enc = PlayEncoder(n_players, n_teams, 256, 4, 4, use_players=False, use_teams=False, dropout=0.3)
+        self.flip_emb = nn.Embedding(2, 256)
+        nn.init.normal_(self.flip_emb.weight, std=0.02)
+        self.win = nn.Linear(256, 1)
+        self.multitask = multitask
+        if multitask:
+            self.margin = nn.Linear(256, len(MARGIN_BINS))
+            self.yds = nn.Linear(256, len(YDS_EDGES) + 1)
+            self.evt = nn.Linear(256, 3)  # turnover, td, fg on the next play
+
+    def forward(self, b):
+        h = self.enc(b) + self.flip_emb(b["flip"])[:, None]
+        out = {"win": self.win(h).squeeze(-1)}
+        if self.multitask:
+            out.update(margin=self.margin(h), yds=self.yds(h), evt=self.evt(h))
+        return out
+
+
+def flip(b, p):
+    """Swap home/away perspective for a random subset of games (prob p)."""
+    B = b["mask"].shape[0]
+    f = (torch.rand(B, device=b["mask"].device) < p)
+    b["flip"] = f.long()
+    if not f.any():
+        return b
+    s = b["state"].clone()
+    fi = f[:, None]
+    s[..., SI["home_score_diff"]] = torch.where(fi, -s[..., SI["home_score_diff"]], s[..., SI["home_score_diff"]])
+    s[..., SI["home_has_ball"]] = torch.where(fi, 1 - s[..., SI["home_has_ball"]], s[..., SI["home_has_ball"]])
+    s[..., SI["home_yardline_100"]] = torch.where(fi, 1 - s[..., SI["home_yardline_100"]], s[..., SI["home_yardline_100"]])
+    s[..., SI["spread_line"]] = torch.where(fi, -s[..., SI["spread_line"]], s[..., SI["spread_line"]])
+    s[..., SI["home_receives_2h_kickoff"]] = torch.where(fi, 1 - s[..., SI["home_receives_2h_kickoff"]], s[..., SI["home_receives_2h_kickoff"]])
+    h, a = s[..., SI["home_timeouts_remaining"]].clone(), s[..., SI["away_timeouts_remaining"]].clone()
+    s[..., SI["home_timeouts_remaining"]] = torch.where(fi, a, h)
+    s[..., SI["away_timeouts_remaining"]] = torch.where(fi, h, a)
+    b["state"] = s
+    b["label"] = torch.where(f, 1 - b["label"], b["label"])
+    b["margin"] = torch.where(f, -b["margin"], b["margin"])
+    return b
+
+
+def no_vegas(d):
+    d["state"][..., SI["spread_line"]] = 0
+    d["state"][..., SI["total_line"]] = 0
+    return d
+
+
+def losses(model, b, multitask):
+    o = model(b)
+    m = b["mask"]
+    y = b["label"][:, None].expand_as(m).float()
+    L = nn.functional.binary_cross_entropy_with_logits(o["win"][m], y[m])
+    if multitask:
+        mb = torch.bucketize(b["margin"].clamp(-40, 40), torch.tensor(MARGIN_BINS, device=m.device, dtype=torch.float32))
+        mb = mb.clamp(0, len(MARGIN_BINS) - 1)[:, None].expand_as(m)
+        L = L + 0.5 * nn.functional.cross_entropy(o["margin"][m], mb[m])
+        nxt = torch.zeros_like(b["prev_num"])
+        nxt[:, :-1] = b["prev_num"][:, 1:]
+        valid = m.clone()
+        valid[:, -1] = False
+        valid[:, :-1] &= m[:, 1:]
+        yb = torch.bucketize(nxt[..., 0] * 10, YDS_EDGES.to(m.device).float())
+        L = L + 0.25 * (nn.functional.cross_entropy(o["yds"][valid], yb[valid])
+                        + nn.functional.binary_cross_entropy_with_logits(o["evt"][valid], nxt[..., 1:4][valid]))
+    return L
+
+
+@torch.no_grad()
+def predict(model, d, bs=256):
+    model.eval()
+    out = []
+    for i in range(0, len(d["mask"]), bs):
+        b = {k: v[i:i + bs].to(dev) for k, v in d.items()}
+        b["flip"] = torch.zeros(len(b["mask"]), dtype=torch.long, device=dev)
+        out.append(torch.sigmoid(model(b)["win"]).float().cpu())
+    return torch.cat(out)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--max_epochs", type=int, default=30)
+    ap.add_argument("--multitask", action="store_true")
+    ap.add_argument("--flip", action="store_true")
+    ap.add_argument("--no_vegas", action="store_true")
+    ap.add_argument("--init_jepa", default="", help="JEPA tag to initialise the encoder from")
+    args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
+    tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
+           f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}")
+    torch.manual_seed(args.seed)
+    vocab = json.load(open(f"{SEQ}/vocab.json"))
+    margins = game_margins(list(range(1999, 2026)))
+    (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins), load_seq(F.SPLITS["val"], margins)
+    te, gte, pte = load_seq(F.SPLITS["test"], margins)
+    if args.no_vegas:
+        tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask).to(dev)
+    if args.init_jepa:
+        sd = torch.load(f"{ROOT}/results/jepa/{args.init_jepa}.pt", map_location=dev)
+        enc = {k[4:]: v for k, v in sd.items() if k.startswith("enc.")}
+        missing = model.enc.load_state_dict(enc, strict=False)
+        print("init from", args.init_jepa, "missing", len(missing.missing_keys), flush=True)
+    trg = {k: v.to(dev) for k, v in tr.items()}
+    opt = torch.optim.AdamW(model.parameters(), lr=3e-4 if not args.init_jepa else 1e-4, weight_decay=0.05)
+    best, best_state, bad, log, t0 = 1e9, None, 0, [], time.time()
+    for ep in range(args.max_epochs):
+        model.train()
+        perm = torch.randperm(len(trg["mask"]), device=dev)
+        for i in range(0, len(perm), 64):
+            b = {k: v[perm[i:i + 64]] for k, v in trg.items()}
+            b = flip(b, 0.5 if args.flip else 0.0)
+            loss = losses(model, b, args.multitask)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step()
+        pv = predict(model, va)
+        m = va["mask"]
+        vll = M.log_loss(va["label"][:, None].expand_as(m)[m].float().numpy(), pv[m].numpy())
+        log.append({"epoch": ep + 1, "val_ll": vll, "t": time.time() - t0})
+        print(json.dumps(log[-1]), flush=True)
+        if vll < best - 1e-5:
+            best, bad = vll, 0
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        else:
+            bad += 1
+            if bad >= 3:
+                break
+    model.load_state_dict(best_state)
+    torch.save(best_state, f"{ROOT}/results/jepa/{tag}.pt")
+    # ---- single test evaluation, identical plays, vs features MLP (same Vegas setting)
+    cols = [c for c in F.FEATURES if not (args.no_vegas and c in ("spread_line", "total_line", "spread_x_time_frac"))]
+    st = {k: F.load_states(F.SPLITS[k]).with_columns(pl.col("play_id").cast(pl.Int64)) for k in ("train", "val", "test")}
+    p = predict(model, te)
+    mk = te["mask"].numpy()
+    ids = pl.DataFrame({"game_id": np.repeat(gte[:, None], mk.shape[1], 1)[mk],
+                        "play_id": pte[mk].astype(np.int64), "p_v2": p.numpy()[mk]})
+    j = st["test"].join(ids, on=["game_id", "play_id"], how="inner")
+    from mlp_probe import train_mlp
+    rng = np.random.default_rng(0)
+    sub = rng.choice(st["train"].height, min(1_000_000, st["train"].height), replace=False)
+    X = {k: st[k].select(cols).to_numpy().astype(np.float64) for k in st}
+    y = {k: st[k]["label"].to_numpy() for k in st}
+    pf, vf, _ = train_mlp(X["train"][sub], y["train"][sub], X["val"], y["val"], hidden=256, drop=0.1, wd=1e-4)
+    preds = {"mlp_features": pf(j.select(cols).to_numpy().astype(np.float64)), "transformer_v2": j["p_v2"].to_numpy()}
+    res = M.evaluate(j["label"].to_numpy(), preds, j["game_id"].to_numpy(), qtr=j["qtr"].to_numpy(), n_boot=500)
+    out = {"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best, "features_mlp_val_ll": vf, "test": res}
+    os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
+    json.dump(out, open(f"{ROOT}/results/eval/{tag}.json", "w"), indent=1)
+    print("V2", tag, "val", round(best, 4), "test", {k: round(v["log_loss"], 4) for k, v in res["models"].items()},
+          res["log_loss_diff_ci95"], flush=True)
+
+
+if __name__ == "__main__":
+    main()
