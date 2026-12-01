@@ -1310,3 +1310,25 @@ weeks is no better than the mid alone on later weeks. No fair-value edge shown.
 - Training a deep model on Kalshi prices. 49 games is too few, and a model given the mid simply
   becomes the mid.
 - Any market claim would also need 2026 weeks 13+ kept untouched as its test.
+
+## D95 — Pathways to a market edge: what is ruled out, what is left (2026-12-01, user question)
+
+**Ruled out or unsupported by our evidence:**
+- Speed: R26, plus public feed latencies.
+- A better in-game win probability in the main market: R41, R49.
+- Lineup information beyond the line: R48.
+- Tail mispricing at the 4¢ scale: R50.
+- Taker strategies on model-market gaps: R14.
+
+**Remaining hypotheses, each with the test that would close it:**
+1. Thinner markets on the same events (spreads, totals, props). Test: a liquidity and spread
+   scan of the Kalshi extract, then calibration.
+2. Cross-venue gaps, Kalshi vs Polymarket. Test: frequency, size and duration of gaps beyond
+   costs on the two 1-minute series.
+3. The small longshot tilt in R50. Test: more seasons of candles.
+4. Pregame prices days ahead. Test: needs price history we do not hold.
+
+**Standard for any claim:** pre-registered, net of fees at quoted prices and sizes, scored on
+2026 weeks 13+ or later data.
+
+**Scope:** research only; no orders are placed and nothing here is advice.

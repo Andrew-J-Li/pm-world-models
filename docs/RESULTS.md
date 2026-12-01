@@ -1425,3 +1425,29 @@ Elo.
 - No evidence of a fair-value edge.
 - Any market-making case would have to rest on microstructure (spread capture vs being picked
   off), where we have no speed advantage and no live data feed.
+
+## R50 — Kalshi price calibration by price level: no significant mispricing in any bucket (D95)
+
+`results/eval/market_tails.json` (`scripts/market_tails.py`). Every market-minute with volume in
+the 1-minute candles: 255,952 minutes, 458 games, 2025–2026. Game-clustered bootstrap.
+
+| mid bucket | minutes | mean mid | YES won | won − mid [95% CI] | buy YES at ask, net of taker fee |
+|---|---|---|---|---|---|
+| 0–2¢ | 2,058 | 1.5¢ | 2.5% | +0.9¢ [−1.0, +3.4] | +0.2¢ [−1.7, +2.7] |
+| 2–5¢ | 5,493 | 3.5¢ | 5.6% | +2.1¢ [−1.6, +6.5] | +1.2¢ [−2.4, +5.6] |
+| 5–10¢ | 8,144 | 7.6¢ | 9.7% | +2.1¢ [−1.6, +6.4] | +1.0¢ [−2.7, +5.3] |
+| 35–50¢ | 48,160 | 42.1¢ | 40.7% | −1.4¢ [−5.2, +2.9] | −3.7¢ |
+| 50–65¢ | 48,494 | 58.0¢ | 59.3% | +1.4¢ [−3.0, +5.2] | −0.9¢ |
+| 90–95¢ | 8,131 | 92.6¢ | 90.4% | −2.1¢ [−6.4, +1.5] | −3.2¢ |
+| 95–98¢ | 5,448 | 96.6¢ | 94.7% | −1.8¢ [−6.2, +1.7] | −2.6¢ |
+| 98–100¢ | 1,855 | 98.5¢ | 97.7% | −0.8¢ [−3.1, +1.1] | −1.4¢ |
+
+(All 12 buckets are in the JSON.)
+
+- No bucket's interval excludes zero.
+- The point estimates lean towards longshots winning slightly more often than priced: +1 to +2¢
+  at 2–10¢, mirrored at 90–98¢.
+- A game's two markets mirror each other and minutes within a game are highly correlated, so 458
+  games resolve only effects of about 4¢ or more.
+- This is not evidence of an edge. It is the one hypothesis here that more seasons of the same
+  data could confirm or kill.
