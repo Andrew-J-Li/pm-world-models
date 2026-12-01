@@ -1,0 +1,54 @@
+{
+ "rows": {
+  "train": 912853,
+  "val": 44157
+ },
+ "arms": {
+  "_nonzero_train_rows": {
+   "_inj:d_inj_qb": 11452,
+   "_inj:d_inj_skill": 81404,
+   "_inj:d_inj_ol": 77660,
+   "_inj:d_inj_dl": 61865,
+   "_inj:d_inj_lb": 52236,
+   "_inj:d_inj_db": 93844,
+   "_inj:d_inj_total": 264875,
+   "_inj:d_qb_changed": 66466,
+   "_inj:inj_avail": 656279,
+   "_px:d_pen_yds": 66890,
+   "_px:d_pen_side": 68698,
+   "_px:pen_nullified": 50408,
+   "_px:pen_declined": 1322,
+   "_px:pen_presnap": 25959,
+   "_px:pen_hold": 16337,
+   "_px:pen_pi": 6259,
+   "_px:pen_personal": 10966,
+   "_px:pen_other": 9177,
+   "_px:px_shotgun": 261900,
+   "_px:px_no_huddle": 37987,
+   "_px:px_dropback": 393717,
+   "_px:px_scramble": 15044,
+   "_px:px_air_yds": 912853,
+   "_px:px_air_avail": 243345
+  },
+  "base": {
+   "val_log_loss": 0.44996465864139534,
+   "n_inputs": 34,
+   "rounds": 143
+  },
+  "+inj": {
+   "val_log_loss": 0.45226424786395597,
+   "n_inputs": 43,
+   "rounds": 86
+  },
+  "+px": {
+   "val_log_loss": 0.4508816513615257,
+   "n_inputs": 49,
+   "rounds": 106
+  },
+  "+both": {
+   "val_log_loss": 0.45141293367599006,
+   "n_inputs": 58,
+   "rounds": 92
+  }
+ }
+}

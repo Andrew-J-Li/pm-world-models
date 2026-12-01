@@ -853,3 +853,47 @@ for 2023–2026. The 2020–22 folds are being built for the D72 rolling selecti
 reclaimed mid-sweep. All S5 v2 checkpoints from rounds 9–13 were lost (result JSONs are in the
 repo; JEPA checkpoints are on Azure). Instead, D72's rolling folds include a fixed small size
 set: 64×1, 128×2, 256×4.
+
+## R33 — Memorisation test (D75): even a model that can't memorise games gets ~nothing from injury / play calls
+
+LightGBM win probability, ≥2,000 plays per leaf, L2 = 10, early stopping on each fold.
+`results/eval/wp_gbm_cv{2020..2023}.json`. Val log loss:
+
+| fold | base | +injury | +penalty/play-call | +both |
+|---|---|---|---|---|
+| 2020 | 0.4500 | 0.4523 | 0.4509 | 0.4514 |
+| 2021 | 0.4514 | 0.4517 | 0.4518 | 0.4498 |
+| 2022 | 0.5268 | 0.5247 | 0.5272 | 0.5250 |
+| 2023 | 0.4771 | 0.4777 | 0.4775 | 0.4755 |
+| mean Δ vs base | – | +0.0003 | +0.0005 | −0.0009 |
+
+- Injury alone and play calls alone: no gain.
+- Both together: −0.0016 to −0.0018 in 3 folds, +0.0014 in 2020. Mean −0.0009, inside fold-to-fold noise.
+
+**Sparsity (D76; share of non-zero training rows, 2023 fold):**
+- QB injury out 1.39% (~14,600 rows, well above the 2,000-row leaf floor); other injury groups 6–12%; QB changed 7.2%.
+- Penalties: declined 0.14% (~1,500 rows, too sparse to split alone), pass interference 0.7%, holding 1.8%.
+
+**Finding:** the earlier losses in the transformer and MLP (R29, R30, R32) look like
+memorisation or noise. The information itself is weak, so it is not worth a place in the
+final models. A note, not a conclusion: the combined set's small gain in 3/4 folds could be
+revisited through the D73 submodels.
+
+**Season difficulty:** 2022 is much harder for every model, external ones included.
+nflfastR WP 0.557 and Vegas WP 0.509, vs 0.46–0.48 and 0.42–0.45 in 2019–2021 and 2023.
+This is not a pipeline issue. It is why folds are compared as paired differences within each
+season.
+
+## R34 — Roster-continuity carryover (D74): continuity doesn't predict persistence
+
+Fit on 2003–2019 (544 team-seasons). Point differential per game in season s regressed on
+season s−1, scaled by non-QB roster continuity (mean continuity 0.66):
+a = 0.432, b = −0.005; fitted fixed carry = 0.429.
+
+**Findings:**
+- Continuity adds nothing beyond a fixed shrink, so the roster variant is effectively
+  fixed carry ≈ 0.43.
+- **Caveat:** point differential is a noisy measure of strength, so this regression slope is
+  biased toward 0 (regression dilution), and 0.43 likely understates true persistence.
+- The D74 MLP comparison (carry ½, ⅔, ¾, 1, roster ≈ 0.43) on 4 folds decides empirically.
+  It is running now on the GPU.
