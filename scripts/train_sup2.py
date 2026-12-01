@@ -289,6 +289,7 @@ def main():
     if args.smoke:
         tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
         gte, pte = gte[:60], pte[:60]
+        gva, pva = gva[:60], pva[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
         _nx = [no_vegas(d_) for d_ in _nx]
