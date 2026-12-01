@@ -12,10 +12,16 @@ if (-not (Alive)) { Write-Output "NO_GPU"; exit 1 }
 $mk = Join-Path $Scratch "mkg.py"
 "import os; [os.makedirs(p, exist_ok=True) for p in ('/content/nflwm','/content/work/data/seq','/content/work/data/subfeat','/content/work/results/jepa','/content/work/results/eval')]; print('ok')" | Out-File -Encoding ascii $mk
 colab exec -s $S -f $mk 2>&1 | Out-Null
+colab install -s $S nflreadpy polars lightgbm 2>&1 | Select-Object -Last 1
 foreach ($f in Get-ChildItem nflwm\*.py) { colab upload -s $S $f.FullName "/content/nflwm/$($f.Name)" | Out-Null }
 foreach ($f in 'train_sup2.py', 'train_jepa.py', 'sweep.py', 'mlp_probe.py', 'mlp_state.py') { colab upload -s $S "scripts\$f" "/content/$f" | Out-Null }
 $E = @("--env", "NFLWM_ROOT=/content/work", "--env", "SEQ_DIR=/content/work/data/seq", "--env", "NFLVERSE_DIR=/content/work/data/nflverse")
 Write-Output "=== fetch"; colab exec -s $S -f scripts\fetch_nflverse.py --timeout 0 --env "NFLVERSE_OUT=/content/work/data/nflverse" 2>&1 | Select-String "DONE|not found|Error"
+$ck = Join-Path $Scratch "ck.py"
+"import os; n=len(os.listdir('/content/work/data/nflverse/pbp')) if os.path.exists('/content/work/data/nflverse/pbp') else 0; print('PBP_FILES', n)" | Out-File -Encoding ascii $ck
+$pc = colab exec -s $S -f $ck 2>&1 | Out-String
+Write-Output $pc.Trim()
+if ($pc -notmatch "PBP_FILES 28") { Write-Output "FETCH_INCOMPLETE - stopping"; exit 1 }
 colab restart-kernel -s $S 2>&1 | Out-Null
 Write-Output "=== tokens"; colab exec -s $S -f scripts\build_seq.py --timeout 0 @E 2>&1 | Select-String "BUILD_DONE|players|not found|Error"
 foreach ($v in @(@("0.6666666666666666", "_qbg"), @("0.5", "_qbg_c50"), @("0.75", "_qbg_c75"), @("1.0", "_qbg_c100"), @("roster", "_qbg_roster"))) {
