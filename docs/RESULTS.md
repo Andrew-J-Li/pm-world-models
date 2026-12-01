@@ -1520,3 +1520,68 @@ exact tape (2026 weeks 2–5).
   - An assumed maker fee of 0.0175·p·(1−p) (≈0.4¢ at even odds) would remove about half.
   - Fills assume we know the game state 10–20 s after each play, and each fill then holds a
     position through the next play.
+
+## R53 — The market-making lead is a timing effect, not a better fair value (D96)
+
+`results/eval/mm_mechanism.json` (`scripts/mm_mechanism.py`). 407 games with 1-minute candles
+that were not in the tape sample; 32,277 snaps with a clean pre-snap quote (a candle closed
+≥ 10 s after the previous play ended and ≥ 1 s before the snap).
+
+**Pre-registered primary (D96 amendment): passed.**
+- On snaps where nflfastR Vegas WP and the Kalshi mid differ by ≥ 3¢ (11,230 snaps, 392 games,
+  mean gap 5.6¢), the mid moves +0.45¢ toward the model within a minute [+0.35, +0.56].
+- Secondary: ≥ 2¢ gives +0.39¢; ≥ 5¢ gives +0.71¢; 3 minutes gives +0.50¢.
+- The mid closes about 10% of the gap per minute (slope 0.097 [0.072, 0.125]).
+
+**Exploratory decomposition (not pre-registered) shows what that is.**
+
+| subset of the ≥ 3¢ snaps | quote ≥ 10 s after the play | ≥ 20 s | ≥ 30 s |
+|---|---|---|---|
+| all | +0.45 [+0.35, +0.56] | +0.40 [+0.28, +0.53] | +0.35 [+0.19, +0.51] |
+| previous play ordinary | +0.24 [+0.13, +0.35] | +0.17 [+0.04, +0.31] | +0.08 [−0.09, +0.26] |
+| previous play had a penalty, review, timeout, score or turnover | +1.09 [+0.85, +1.34] | +0.99 | +0.91 |
+| the same gap was already there one snap earlier | +0.09 [−0.07, +0.24] | +0.18 [−0.03, +0.39] | +0.31 [+0.01, +0.60] |
+
+- Gaps the model has held for more than one play mostly do not close. There is no drift at
+  10 s, and the 30 s cell is small and borderline.
+- After ordinary plays the drift is small and gone within about 30 s.
+- The drift is concentrated after plays whose official result can arrive late (penalties,
+  reviews, scores, turnovers). There our play-by-play "knows" the final ruling at a timestamp
+  when the market may not yet have had it.
+
+**Reading:**
+- The price moving toward the model is the market finishing its adjustment to the last play,
+  not the model seeing something the market misses.
+- Capturing it requires knowing each play's official result within roughly 10–20 s. That is the
+  same speed requirement as before: public broadcasts are 19–60 s behind.
+- With R49 (the model adds nothing to the price out of sample) and R52's taker results, there
+  is no model-based edge here.
+- R52's simulated market-making gain should be read as the value of fast official play results.
+
+## R54 — Kalshi's other NFL markets: tightly quoted where liquid, no consistent mispricing (D95 test 1)
+
+`results/eval/thin_markets_calib.json` (`scripts/fetch_thin_markets.py`,
+`scripts/thin_markets_calib.py`). Hourly quotes over the last 8 hours before close for a per-game
+sample of liquid settled markets (≥ 2,000 contracts traded): 7,949 markets, 2025–2026.
+
+**Liquidity (all settled markets):**
+- spreads: 13,540 markets, 2.1bn contracts;
+- totals: 10,511 markets, 1.1bn;
+- anytime-touchdown props: 8,662 markets, 0.73bn;
+- first-half winner: 684 markets, 64M.
+
+**Quoted spread in the liquid sample:** median 1¢ in all four series; mean 1.6–4.2¢.
+
+**Calibration by price level (game-clustered):**
+- Of 21 series × price buckets, 18 show no significant difference between price and win rate.
+- Taking liquidity is negative after fees in most buckets (typically −1 to −6¢).
+- Three buckets have intervals that exclude zero, uncorrected for 21 comparisons:
+  - touchdown props priced under 5¢ won 1.7% vs 2.8% priced (overpriced longshots; selling them
+    nets +0.3¢ [−0.4, +0.9] after fees, not significant);
+  - totals priced 95–100¢ won 98.9% vs 96.4% (buying nets +1.6¢ [+0.1, +2.5]);
+  - first-half winner at 65–85¢ won 84% vs 72% (283 quotes).
+- The 95–100¢ result has the opposite sign to the game-winner market's 95–98¢ bucket (R50), so it
+  is treated as a lead, not a finding.
+
+**Reading:** the liquid part of these markets is as tightly made as the game-winner market, and
+price levels are calibrated within what this sample can resolve.

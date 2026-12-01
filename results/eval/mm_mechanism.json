@@ -1,0 +1,88 @@
+{
+ "n_snaps": 32277,
+ "n_games": 407,
+ "tape_games_excluded": 49,
+ "tests": {
+  "PRIMARY |gap|>=3c, 1 min": {
+   "n": 11230,
+   "games": 392,
+   "mean_move_toward_model_cents": 0.45097951914514695,
+   "ci95": [
+    0.34506099613523183,
+    0.5598266667040405
+   ],
+   "mean_abs_gap_cents": 5.629418042169941
+  },
+  "|gap|>=2c, 1 min": {
+   "n": 16343,
+   "games": 405,
+   "mean_move_toward_model_cents": 0.38817842501376737,
+   "ci95": [
+    0.30583667230361683,
+    0.4713909110036113
+   ],
+   "mean_abs_gap_cents": 4.640614096428481
+  },
+  "|gap|>=5c, 1 min": {
+   "n": 4999,
+   "games": 333,
+   "mean_move_toward_model_cents": 0.7064412882576515,
+   "ci95": [
+    0.504627697957606,
+    0.9231349566959272
+   ],
+   "mean_abs_gap_cents": 7.797994237600022
+  },
+  "|gap|>=3c, 3 min": {
+   "n": 11068,
+   "games": 392,
+   "mean_move_toward_model_cents": 0.49954824719913266,
+   "ci95": [
+    0.29139681243158716,
+    0.6962011448282435
+   ],
+   "mean_abs_gap_cents": 5.595348244961613
+  }
+ },
+ "robustness": {
+  "previous play ordinary (no penalty, review, timeout, score or turnover)": {
+   "n": 8460,
+   "mean_move_toward_model_cents": 0.24166666666666667,
+   "ci95": [
+    0.13296253474212258,
+    0.35051116781865566
+   ]
+  },
+  "previous play had a penalty, review, timeout, score or turnover": {
+   "n": 2770,
+   "mean_move_toward_model_cents": 1.0902527075812274,
+   "ci95": [
+    0.851991510143684,
+    1.3374421176847218
+   ]
+  },
+  "gap of 3c+ already present at the previous snap, same sign": {
+   "n": 3891,
+   "mean_move_toward_model_cents": 0.08918015934207145,
+   "ci95": [
+    -0.06640718643336038,
+    0.24162568430943787
+   ]
+  },
+  "ordinary previous play AND gap already present": {
+   "n": 3178,
+   "mean_move_toward_model_cents": 0.027061044682190064,
+   "ci95": [
+    -0.15560401881266187,
+    0.20471053193762012
+   ]
+  }
+ },
+ "slope_1min_move_on_gap": {
+  "slope": 0.09690676356255372,
+  "ci95": [
+   0.07170792400371784,
+   0.12472296505664703
+  ]
+ }
+}

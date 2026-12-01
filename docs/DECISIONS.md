@@ -1388,3 +1388,28 @@ Research only; no orders are placed and nothing here is advice.
   - This tests whether the price comes back toward the model. It does not test passive fills.
   - A pass keeps the market-making lead alive.
   - It could only be confirmed on new exact tape, which would have to be captured going forward.
+
+## D97 — Market work: status after the scans (2026-12-01)
+
+**Tested and closed:**
+- Speed.
+- A better in-game fair value: our models (R49) and nflfastR's Vegas WP (R52, R53).
+- Cross-venue gaps (R51).
+- Price-level mispricing in the game-winner market (R50) and in the liquid spread, total,
+  first-half and touchdown markets (R54).
+- Naive market making (R52): about −0.8¢ per fill.
+
+**The one positive result was explained.** Quoting around nflfastR's Vegas WP passed its
+pre-registered substitute test, but the decomposition shows it is the market completing its
+reaction to the last play. It is not capturable without official results within about 10–20 s.
+
+**Leads left open (weak, uncorrected):**
+- near-certain totals (95–100¢) winning more often than priced;
+- sub-5¢ touchdown props winning less often than priced.
+
+Each needs the full market set and an untouched period before any conclusion.
+
+**Decision.** No further market work unless the user asks. A market-making claim would need new
+exact tape captured going forward (the archive stops on 2026-10-09) and a live data source.
+
+Research only; no orders are placed and nothing here is advice.
