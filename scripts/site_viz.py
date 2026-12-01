@@ -349,6 +349,41 @@ def lineup_section(hrows):
             + src("<code>results/eval/lineup_probe.json</code> (<code>scripts/lineup_probe.py</code>, D93, R48). Snap counts and weekly rosters: nflverse, 2013–2023."))
 
 
+def edge_section():
+    """Markets page: every test for a trading edge, with its verdict (R49-R54)."""
+    bl, tl, cv, ve, mm, mm10, mech, thin = (jl(f"{R}/eval/{n}.json") for n in ("market_blend", "market_tails", "cross_venue", "vegas_wp_edge", "mm_sim", "mm_sim_delay10", "mm_mechanism", "thin_markets_calib"))
+    if not all((bl, tl, cv, ve, mm, mm10, mech, thin)):
+        return ""
+    c3 = lambda v: f"{v[0]:+.2f}¢ [{v[1]:+.2f}, {v[2]:+.2f}]"
+    b = bl["arms"]["mid + GRU"]
+    t2 = ve["after"]["rules"]["2c"]["net_per_contract_cents"]
+    touch, f3 = mm10["policies"]["touch"]["markout_after_play"], mm10["policies"]["fair ±3c"]["markout_after_play"]
+    pr = mech["tests"]["PRIMARY |gap|>=3c, 1 min"]
+    rb = mech["robustness"]
+    per = rb["gap of 3c+ already present at the previous snap, same sign"]
+    spec = rb["previous play had a penalty, review, timeout, score or turnover"]
+    rows = [
+        ["Does our model add information to the Kalshi price?", f"Blend fitted on weeks 1–8, scored on weeks 9–12: {b['log_loss']:.4f} vs {bl['arms']['mid (raw)']['log_loss']:.4f} for the price alone", "<b>No.</b> No gain out of sample", "R49"],
+        ["Is the price wrong at some price levels?", f"{tl['n_minutes']:,} market-minutes, {tl['n_games']} games: no price bucket is significantly off", "<b>No</b>, at the roughly 4¢ scale this can resolve", "R50"],
+        ["Do Kalshi and Polymarket disagree?", f"Median gap {cv['in_game']['median_abs_gap_cents']:.1f}¢ in game; {100 * cv['in_game']['share_runs_5min_plus']:.1f}% of apparent gaps last 5+ minutes", "<b>No.</b> Within about a cent; neither is more accurate when they differ", "R51"],
+        ["Does trading on nflfastR's Vegas model pay?", f"Buy when it disagrees with the quote by more than costs + 2¢: {c3(t2)} per contract", "<b>No.</b> Not distinguishable from zero", "R52"],
+        ["Does simply quoting both sides pay?", f"Join the best bid and ask between plays: {c3(touch)} per fill", "<b>No.</b> Being picked off costs more than the 1¢ spread pays", "R52"],
+        ["Does quoting around nflfastR's Vegas model pay?", f"Quotes 3¢ from its value: {c3(f3)} per fill before fees (49 games). On {mech['n_games']} other games the price moves {pr['mean_move_toward_model_cents']:+.2f}¢ toward the model within a minute",
+         f"<b>Only with fast information.</b> The move is the market finishing its reaction to the last play: gaps that already existed one play earlier do not close ({per['mean_move_toward_model_cents']:+.2f}¢), "
+         f"and most of the effect follows penalties, reviews and scores ({spec['mean_move_toward_model_cents']:+.2f}¢), where our data has the final ruling early", "R52, R53"],
+        ["Are the smaller markets mispriced?", f"Spreads, totals, first-half winner, touchdown props: {sum(v['n_markets'] for v in thin.values()):,} liquid markets, median quoted spread 1¢", "<b>No consistent pattern.</b> Three of 21 price buckets differ, with no correction for the number tested", "R54"],
+    ]
+    th = "".join(f"<th>{h}</th>" for h in ("question", "what we measured", "verdict", "result"))
+    tr = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return ('<h2 id="edge">Is there a trading edge? Seven tests</h2>'
+            "<p>Every way we could think of to find an edge with the data we hold, each run as a simulation against quoted prices. None places a real order.</p>"
+            f'<div class="tablewrap"><table class="txt"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
+            "<p><b>Reading it.</b> The game-winner market is quoted about 1¢ wide and is at least as accurate as anything we can build or borrow. The one positive result, quoting around a public model, "
+            "turned out to measure how long the market takes to finish reacting to a play; capturing it needs official play results within about 10–20 seconds, and broadcasts are 19–60 seconds behind. "
+            "Two weak leads remain untested out of sample: near-certain totals winning slightly more often than priced, and sub-5¢ touchdown props winning less often.</p>"
+            + src("<code>results/eval/market_blend.json</code>, <code>market_tails.json</code>, <code>cross_venue.json</code>, <code>vegas_wp_edge.json</code>, <code>mm_sim*.json</code>, <code>mm_mechanism.json</code>, <code>thin_markets_calib.json</code> (D94–D97)"))
+
+
 def carry_combined(hrows, old_reset, old_carry):
     """Fundamentals: one subsection for 'does team/QB state help' and 'how much carries over the offseason' (was two)."""
     import statistics as st

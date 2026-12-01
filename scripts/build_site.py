@@ -263,7 +263,7 @@ def polish():
         old = collapse(old.replace("Markets as win-probability models", "Earlier comparison: hand-feature models vs the markets", 1), "Show the earlier tables")
     if extract and js not in extract:
         extract = collapse(extract, "Show the extract table")
-    BUF["markets.html"][0] = m_pre + ours + speed + "".join(h for _, h in m_secs) + clock + extract + old
+    BUF["markets.html"][0] = m_pre + ours + V.edge_section() + speed + "".join(h for _, h in m_secs) + clock + extract + old
 
     # ---- Audit and limits: one page
     l_pre, l_secs = split_sections(BUF["limits.html"][0])
@@ -278,6 +278,7 @@ AUDIT_MORE = """<h2>Later reviews (after the final test)</h2>
 <li><b>Review 3 → D84.</b> The roster-based Elo start is now fitted directly to next-season game outcomes, not to a damped end-of-season rating. Player-rating inputs got coverage flags for the years before weekly rosters (2002) and injury reports (2009). Goal-line counterfactuals are reported by pass propensity, so clock-forced snaps do not dominate.</li>
 <li><b>Review 4 → D85.</b> Checked and rejected: a claimed look-ahead in the 1-minute market candles (they score identically to the exact tape on the same plays). Accepted: results by game leverage (R42), which showed the gain is early and not in close late games; the home-field flag was only a constant offset, so a version that can vary with the clock is under test.</li>
 <li><b>Review 5 → D92, R47.</b> Confirmed: our models over-predict home teams by about 2 points against the closing line (home-field advantage has shrunk since the training era); the home edge will be estimated on recent seasons only. Garbage-time losses are under-confidence in near-certain games, mostly fixable by calibration, and are not caused by quarterback substitutions. Candles still match the exact tape late in close games. Early stopping is replaced by a fixed training budget with weight averaging, so no checkpoint is picked on a validation season. The final models will be made exactly consistent between the home and away views by averaging the two. A prospective test on 2026 weeks 13 onward is pre-registered.</li>
+<li><b>Market tests (D94–D97, R49–R54).</b> Seven tests for a trading edge, all simulations. A planned holdout for the one positive result did not exist (the quote archive ends on 2026-10-09); a substitute test was written down before it was run, passed, and was then shown by a further breakdown to be a timing effect.</li>
 <li><b>Test set, second use (D86).</b> The most-accurate-model build will be scored on 2024–25 a second time; that is stated wherever its number appears.</li></ul>
 """
 
