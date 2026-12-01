@@ -1048,6 +1048,10 @@ def main():
              + table(["model", "next-state error cut vs a shuffled call", "corr(predicted, actual next WP)"], vrow)
              + "<p>All five use the call and track the real next state. This shows the predictions are good on average; it does not show that the <i>difference</i> between two calls is right, which is why the seeds' agreement matters.</p>"
              + src("checkpoints <code>ema_s{0,1,2}_act_mdn8_lam1.0_m0.996</code>, <code>ema_s0_act_lam1.0_m0.996</code>, <code>sigreg_s0_act_lam1.0</code>; <code>results/analysis/cf_*.json</code> (<code>scripts/counterfactual.py</code>, R8, R17)"))
+    import site_cf as SCF
+    import site_lynch as SL2
+    old = body.replace('<h2 id="counterfactuals">', '<h3>', 1).replace("</h2>", "</h3>", 1)
+    body = SCF.section(mcard, table, SL2.lynch_graphic, SL2.KEYMAP, old) if os.path.exists(f"{R}/analysis/cf_sup_v2_s0_mt_flip_novegas_state_qbg_gru_cos_call.json") else body
     page("football.html", fb_body + body, fb_script)
 
     # ================= kalshi

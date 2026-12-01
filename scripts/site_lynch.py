@@ -31,8 +31,11 @@ def _num(x, y, n, color):
             f'<text x="{x}" y="{y + 5}" text-anchor="middle" style="font:700 14px Inter,system-ui;fill:#16181d">{n}</text>')
 
 
-def lynch_graphic(entries, model_note):
-    """entries: {route key: (mean, lo, hi)} in win-probability points (x100), relative to the actual pass."""
+def lynch_graphic(entries, model_note, actual=None):
+    """entries: {route key: (mean, lo, hi)} ΔWP points vs the actual pass; or (D79 final models)
+    {route key: {"dwp": (mean, lo, hi), "ptd": P(TD on the play), "pto": P(turnover on the play)}}.
+    actual: {"ptd", "pto"} for the pass actually thrown."""
+    rich = any(isinstance(v, dict) for v in entries.values())
     W, H = 820, 400
     run_c, pass_c, act_c = "#2f55d4", "#c07a12", "#b23a3a"
     g = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="Super Bowl XLIX goal-line play diagram">',
@@ -69,7 +72,7 @@ def lynch_graphic(entries, model_note):
              f'<path d="M{ix - 11},{iy - 11} L{ix + 11},{iy + 11} M{ix + 11},{iy - 11} L{ix - 11},{iy + 11}" stroke="{act_c}" stroke-width="3.5"/>')
     g.append(f'<text x="{ix + 20}" y="{iy + 5}" style="font:700 15px Inter,system-ui;fill:#fff">INTERCEPTED</text>')
     g.append(_num(X(3), CY + 158, n, act_c))
-    rows.append((n, act_c, "What happened: short pass right from shotgun, intercepted at the goal line", None))
+    rows.append((n, act_c, "What happened: short pass right from shotgun, intercepted at the goal line", actual if rich else None))
     routes = {
         "run_mid_uc": (f"M{rb[0] + 12},{rb[1] - 4} C{X(3)},{CY + 22} {X(1.5)},{CY + 18} {GX + 110},{CY + 18}", run_c, False, (GX + 130, CY + 18)),
         "run_mid_sg": None,  # same lane as under center; shown in the key on the same number
@@ -92,21 +95,34 @@ def lynch_graphic(entries, model_note):
                 shown.add(k)
     g.append("</svg>")
 
-    def val(v):
+    def dw(v):
         if v is None:
             return '<span class="muted">baseline</span>'
         m, lo, hi = v
         cls = "pos" if m > 0.5 else ("neg" if m < -0.5 else "muted")
-        rng = f' <span class="muted">(seeds {lo:+.0f} to {hi:+.0f})</span>' if hi - lo > 0.05 else ""
+        rng = f' <span class="muted">(range {lo:+.0f} to {hi:+.0f})</span>' if hi - lo > 0.05 else ""
         return f'<b class="{cls}">{m:+.1f} pts</b>{rng}'
+
+    def val(v):
+        if not rich:
+            return dw(v)
+        if v is None:
+            return '<span class="muted">–</span>'
+        td = f'TD <b>{100 * v["ptd"]:.0f}%</b>' if "ptd" in v else ""
+        to = f' · turnover <b>{100 * v["pto"]:.1f}%</b>' if "pto" in v else ""
+        w = f' · ΔWP {dw(v["dwp"])}' if "dwp" in v else ' · ΔWP <span class="muted">baseline</span>'
+        return td + to + w
     key_html = "".join(
-        f'<div style="display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--rule)">'
+        f'<div style="display:flex;gap:10px;align-items:baseline;padding:4px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap">'
         f'<span style="flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:2.5px solid {c};font-weight:700;font-size:12px">{k}</span>'
-        f'<span style="flex:1;min-width:0">{lab}</span><span style="flex:none;text-align:right">{val(v)}</span></div>'
+        f'<span style="flex:1;min-width:12em">{lab}</span><span style="flex:none;text-align:right">{val(v)}</span></div>'
         for k, c, lab, v in rows)
+    note = ("For each call: the model's chance of a touchdown and of a turnover on the play, then the change in Seattle's win probability "
+            "one play later versus the pass actually thrown (mean, and range across models and seeds). " if rich else
+            "Change in Seattle's win probability one play later if the call had been different, versus the pass actually thrown. ")
     head = ('<p class="muted" style="margin:0 0 6px">Super Bowl XLIX · 4th quarter, 0:26 left · 2nd and goal at the New England 1 · '
             'Seattle trails 28–24 with one timeout</p>')
     return (head + '<div class="chart" style="padding:0;overflow:hidden;border-radius:6px">' + "".join(g) + "</div>"
             + f'<div style="margin-top:8px;font-size:14px">{key_html}</div>'
-            + f'<p class="muted" style="font-size:13px;margin-top:6px">Change in Seattle\'s win probability one play later if the call had been different, versus the pass actually thrown. {model_note} '
+            + f'<p class="muted" style="font-size:13px;margin-top:6px">{note}{model_note} '
               "Routes are schematic. The table below has every model.</p>")

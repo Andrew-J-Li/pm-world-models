@@ -284,11 +284,38 @@ def build(ctx):
         k = {"h_win0": "k0", "h_win1": "k1", "h_gru": "gru", "s5_state": "tf"}.get(c["id"])
         if k and D[k]:
             c["results"] = c["results"] + r4(D[k], "R36")
+    # D79: call-conditioned versions of the final models (counterfactuals only)
+    sup = {a_: [jl(f"{R}/analysis/cf_sup_v2_s{i}_mt_flip_novegas_state_qbg_{a_}_cos_call.json") for i in range(3)] for a_ in ("gru", "win0")}
+    for a_, cid, name in (("gru", "cf_gru_call", "GRU + play-call heads (counterfactuals)"), ("win0", "cf_win0_call", "Per-play network + play-call heads (counterfactuals)")):
+        rs = [r for r in sup[a_] if r]
+        if not rs:
+            continue
+        cards.append({"id": cid, "name": name, "kind": "Counterfactual model",
+                      "summary": "The final-candidate recipe retrained with heads that take the play call, used only to ask 'what if they had called X?'. Not causal: calls respond to defensive looks the model cannot see.",
+                      "arch": ("Same encoder as the final " + ("GRU" if a_ == "gru" else "per-play network") + ". The call for play t (type, run gap, direction, pass depth, shotgun; no player identity) "
+                               "is embedded and added to the pre-snap encoding after the causal encoder; a 2-layer MLP feeds heads for the final result, and touchdown, turnover, field goal and yards on play t. The pre-snap win head never sees the call."),
+                      "inputs": "As the final candidate (no market, team/QB state, QB gate, ⅔ carry), plus the play-t call for the call heads only",
+                      "training": "1999–2022, early stopping on 2023, 3 seeds, multitask + flip + cosine schedule (D78 recipe), call-head losses weighted 0.5.",
+                      "code": "<code>scripts/train_sup2.py --call_head</code>, <code>scripts/cf_sup.py</code>",
+                      "results": [(f"seed {r['tag'][4]}: TD log-loss cut vs shuffled call (2023)", f"{r['validation']['td_ll_cut_pct']:.1f}%", "R43") for r in rs]
+                                 + [(f"seed {r['tag'][4]}: goal-line run − pass ΔWP (2024–25)", f"{100 * r['goal_line']['mean_dWP_run_minus_pass']:+.2f} pts", "R43") for r in rs]})
+    jr = [jl(f"{R}/analysis/cf_ema_s{i}_act_noplay_k1-2-4_noteam_mdn8_novegas_state_qbg_lam1.0_m0.996_all.json") for i in range(3)]
+    jr = [r for r in jr if r]
+    if jr:
+        cards.append({"id": "cf_jepa_act", "name": "JEPA + state + play-call mixture predictor (counterfactuals)", "kind": "Counterfactual model",
+                      "summary": "The final JEPA configuration with a predictor that takes the play call and samples 64 possible next states (8-component mixture).",
+                      "arch": "Causal transformer 256 × 4 encoder, EMA target (0.996), horizons 1, 2, 4; predictor gets the call embedding (no player identity: carrier, target and passer zeroed); linear WP probe on the latent.",
+                      "inputs": "As the final JEPA (no market, no team/player identity, team/QB state), plus the play-t call",
+                      "training": "1999–2022, 30 epochs, 3 seeds.",
+                      "code": "<code>scripts/train_jepa.py --action --mdn 8 --no_players</code>, <code>scripts/counterfactual.py</code>",
+                      "results": [(f"seed {i}: next-state error cut vs shuffled call (2023)", f"{r['validation']['action_mse_reduction_pct']:.1f}%", "R43") for i, r in enumerate(jr)]
+                                 + [(f"seed {i}: goal-line run − pass ΔWP (2024–25)", f"{100 * r['goal_line']['mean_dWP_run_minus_pass']:+.2f} pts", "R43") for i, r in enumerate(jr)]})
     return cards
 
 
 STATUS = {  # D76 pools; everything not listed is superseded by the no-market / current-state rules
     "h_win0": "final candidate", "h_gru": "final candidate", "jepa_state_k124": "final candidate",
+    "cf_gru_call": "counterfactual", "cf_win0_call": "counterfactual", "cf_jepa_act": "counterfactual",
     "s5_state": "tied, not chosen", "h_win1": "validated", "mlp_state": "baseline", "mlp_sub": "validated", "s5_w128": "validated",
     "s5_w64": "dropped", "jepa_state_all": "validated", "jepa_ema_nomarket": "validated",
     "mlp_novegas": "baseline", "s5_base": "baseline", "jepa_untrained_nomarket": "baseline", "spread_only": "baseline", "elo_pregame": "baseline",
