@@ -1451,3 +1451,28 @@ the 1-minute candles: 255,952 minutes, 458 games, 2025–2026. Game-clustered bo
   games resolve only effects of about 4¢ or more.
 - This is not evidence of an edge. It is the one hypothesis here that more seasons of the same
   data could confirm or kill.
+
+## R51 — Kalshi vs Polymarket on the same games: within about a cent, no persistent gaps (D95 test 2)
+
+`results/eval/cross_venue.json` (`scripts/cross_venue.py`). 102,312 matched minutes, 455 games
+(2025–2026).
+- Kalshi side: bid and ask of the home-team market.
+- Polymarket side: one price per minute. Its own spread and costs are not in our data, so every
+  "beyond cost" figure is an upper bound.
+
+| | pregame | in game |
+|---|---|---|
+| minutes | 27,084 | 75,228 |
+| mean / median / 90th / 99th pct absolute gap | 0.4¢ / 0.0¢ / 1¢ / 2¢ | 0.8¢ / 0.5¢ / 2¢ / 5¢ |
+| minutes where Polymarket is outside Kalshi's quotes by more than Kalshi's taker fee | 0.65% | 9.9% |
+| average excess on those minutes | 0.2¢ | 1.1¢ |
+| those episodes lasting ≥ 2 min / ≥ 5 min | 62% / 38% (of only 34 episodes) | 23% / 1.8% |
+
+- In game, 77% of the apparent gaps last a single minute. That is consistent with the two feeds
+  being sampled a few seconds apart during a price jump, not with a tradeable dislocation.
+- Minutes inside episodes of 5+ minutes are 0.8% of in-game time.
+- When the two disagree by more than 3¢ (2,260 minutes, 397 games), neither is more accurate:
+  log loss Polymarket − Kalshi = +0.004 [−0.004, +0.012].
+
+**Reading:** the two venues are arbitraged tightly at the 1-minute scale. No cross-venue edge is
+visible in data of this resolution.

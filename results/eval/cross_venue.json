@@ -1,0 +1,45 @@
+{
+ "n_games": 455,
+ "n_minutes": 102312,
+ "note": "Polymarket spread and costs not modelled: upper bounds",
+ "pregame": {
+  "n_minutes": 27084,
+  "n_games": 454,
+  "mean_abs_gap_cents": 0.4219465367006352,
+  "median_abs_gap_cents": 0.0,
+  "p90_abs_gap_cents": 1.0000000000000009,
+  "p99_abs_gap_cents": 2.0000000000000018,
+  "kalshi_median_spread_cents": 1.0000000000000009,
+  "share_minutes_beyond_kalshi_cost": 0.006498301580268794,
+  "mean_excess_when_beyond_cents": 0.19524545454545503,
+  "runs": 34,
+  "share_runs_2min_plus": 0.6176470588235294,
+  "share_runs_5min_plus": 0.38235294117647056,
+  "minutes_in_runs_5min_plus_share": 0.005279870033968395,
+  "disagree_gt_3c": null
+ },
+ "in_game": {
+  "n_minutes": 75228,
+  "n_games": 455,
+  "mean_abs_gap_cents": 0.7574054873185517,
+  "median_abs_gap_cents": 0.5000000000000004,
+  "p90_abs_gap_cents": 1.9999999999999907,
+  "p99_abs_gap_cents": 4.999999999999993,
+  "kalshi_median_spread_cents": 1.0000000000000009,
+  "share_minutes_beyond_kalshi_cost": 0.09895251767958739,
+  "mean_excess_when_beyond_cents": 1.1025185921547551,
+  "runs": 5299,
+  "share_runs_2min_plus": 0.23419513115682203,
+  "share_runs_5min_plus": 0.01773919607473108,
+  "minutes_in_runs_5min_plus_share": 0.008135268782899984,
+  "disagree_gt_3c": {
+   "n_minutes": 2260,
+   "n_games": 397,
+   "ll_poly_minus_kalshi": [
+    0.003976499422507785,
+    -0.004020095305356773,
+    0.011645727186427953
+   ]
+  }
+ }
+}
