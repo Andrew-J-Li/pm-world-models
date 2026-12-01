@@ -143,12 +143,12 @@ def no_vegas(d):
     return d
 
 
-def losses(model, b, multitask, cons=0.0):
-    if cons > 0:  # D80: both orientations every step + logit antisymmetry penalty
+def losses(model, b, multitask, cons=0.0, both=False):
+    if cons > 0 or both:  # D80: both orientations every step (+ logit antisymmetry penalty if cons > 0)
         b2 = flip_all(b)
         o1, o2 = model(b), model(b2)
         m = b["mask"]
-        pen = ((o1["win"] + o2["win"]) ** 2)[m].mean()
+        pen = ((o1["win"] + o2["win"]) ** 2)[m].mean() if cons > 0 else 0.0
         return 0.5 * (losses_o(model, b, multitask, o1) + losses_o(model, b2, multitask, o2)) + cons * pen
     return losses_o(model, b, multitask, None)
 
@@ -213,11 +213,12 @@ def main():
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
     ap.add_argument("--cons", type=float, default=0.0, help="D80: flip-consistency penalty weight (both orientations each step)")
+    ap.add_argument("--both_views", action="store_true", help="D80 control: both orientations every step, no penalty")
     ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -262,7 +263,7 @@ def main():
         for i in range(0, len(perm), 64):
             b = {k: v[perm[i:i + 64]] for k, v in trg.items()}
             b = flip(b, 0.5 if args.flip else 0.0)
-            loss = losses(model, b, args.multitask, args.cons)
+            loss = losses(model, b, args.multitask, args.cons, args.both_views)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)

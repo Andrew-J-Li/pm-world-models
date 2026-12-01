@@ -881,3 +881,15 @@ one seed per fold, D78 recipe (team/QB state `_qbg`). New tag `_cos_d80`. Six ar
 - Vegas arms are compared descriptively with nflfastR Vegas WP on the same val plays.
 - Any with-Vegas test-set claim would need its own single pre-registered test, which is not part
   of this study.
+
+**D80 addendum (before any results).** E (consistency loss) differs from A in two ways: the
+penalty, and seeing both orientations every step (twice the gradient signal per step). A control
+arm separates them:
+- **Arm G:** flip, no market, both orientations every step, λ = 0 (`--both_views`).
+
+Comparisons, each as mean over 4 folds ± SD and folds won, same seed per fold:
+- G − A: the effect of both views per step.
+- E − G: the effect of the penalty itself.
+- A-symmetrised − A: the effect of prediction-time averaging.
+
+Enforcement check: E's flip gap must be far below A's, or the penalty is not doing its job.
