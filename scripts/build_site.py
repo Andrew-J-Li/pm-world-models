@@ -270,10 +270,11 @@ def heat(v, lo, hi):
 def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"):
     """A football field (offense driving left->right) with heat strips over it.
     strips: list of (label, [(yards_to_goal_lo, yards_to_goal_hi, value), ...])."""
-    W, lab_w, ez = 980, 150, 50
+    # labels sit on their own line above each strip (long model names were cropped in a side column)
+    W, lab_w, ez = 980, 8, 50
     fx0, fx1 = lab_w + ez, W - ez
-    row_h, gap, top = 26, 8, 30
-    H = top + len(strips) * (row_h + gap) + 34
+    row_h, gap, top = 26, 26, 44
+    H = top + len(strips) * (row_h + gap) + 20
     X = lambda ytg: fx0 + (100 - ytg) / 100 * (fx1 - fx0)   # yards-to-goal 100 = own goal line (left)
     g = [f'<svg viewBox="0 0 {W} {H}" width="100%" role="img" aria-label="football field heatmap">',
          f'<rect x="{lab_w}" y="{top - 14}" width="{W - lab_w}" height="{H - top + 4}" fill="#2f7d32" rx="4"/>',
@@ -288,7 +289,7 @@ def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"
     g.append(f'<text x="{W - ez/2}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:10px">opp EZ</text>')
     for i, (label, cells) in enumerate(strips):
         y = top + i * (row_h + gap)
-        g.append(f'<text x="{lab_w - 10}" y="{y + row_h/2 + 4}" text-anchor="end" style="fill:#16181d;font-size:12px;font-family:Inter,system-ui">{label}</text>')
+        g.append(f'<text x="{fx0 + 2}" y="{y - 6}" text-anchor="start" style="fill:#fff;font-size:13px;font-weight:600;font-family:Inter,system-ui">{label}</text>')
         for a, b, v in cells:
             x0, x1 = X(b), X(a)
             g.append(f'<rect x="{x0:.1f}" y="{y}" width="{max(x1 - x0 - 1, 1):.1f}" height="{row_h}" fill="{heat(v, lo, hi)}" fill-opacity=".95"/>')
