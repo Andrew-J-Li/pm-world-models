@@ -339,7 +339,10 @@ def main():
         # D86: save the selected checkpoint's validation predictions (for ensembles / stacking, fit leave-one-fold-out)
         mv = va["mask"].numpy()
         vp = {"game_id": np.repeat(gva[:, None], mv.shape[1], 1)[mv], "play_id": pva[mv].astype(np.int64),
-              "label": va["label"][:, None].expand_as(va["mask"]).numpy()[mv], "p": predict(model, va).numpy()[mv]}
+              "label": va["label"][:, None].expand_as(va["mask"]).numpy()[mv], "p": predict(model, va).numpy()[mv],
+              # game phase for stacking / leverage (token-scale values, identical across runs)
+              "secs": va["state"][..., SI["game_seconds_remaining"]].numpy()[mv], "sdiff": va["state"][..., SI["home_score_diff"]].numpy()[mv],
+              "qtr": va["state"][..., SI["qtr"]].numpy()[mv]}
         if args.flip:
             vp["p_tta"] = predict(model, va, tta=True).numpy()[mv]
         pl.DataFrame(vp).write_parquet(f"{ROOT}/results/eval/valpred_{tag}.parquet")
