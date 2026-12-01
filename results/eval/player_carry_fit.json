@@ -1,0 +1,54 @@
+{
+ "end_elo_regression": {
+  "n": 544,
+  "a_last_elo": 0.3539306495442036,
+  "b_qb_val": 19.6871057221475,
+  "b_rush_val": 2.507159473997966,
+  "b_rec_val": 0.7535386123778207,
+  "a_elo_only": 0.3995272036914605,
+  "loso_r2_elo_only": 0.1558804771859318,
+  "loso_r2_elo_plus_roster": 0.1565974400126655
+ },
+ "direct_mse": {
+  "objective": "mse",
+  "a": 0.6066055008102234,
+  "b_qb_val_elo_per_sd": 4.4015923965156665,
+  "b_rush_val_elo_per_sd": 5.691549736675012,
+  "b_rec_val_elo_per_sd": 7.791212431269926,
+  "roster_sd": {
+   "qb_val": 0.4800446677736807,
+   "rush_val": 0.26117412847101346,
+   "rec_val": 0.7841615123643365
+  },
+  "fit_loss": 186.93689144390882,
+  "a_elo_only": 0.6427408854166666,
+  "fit_loss_elo_only": 187.03816345712485,
+  "fit_loss_carry_2_3": 187.05482165689017,
+  "loso_mean_loss": {
+   "elo_only": 187.13932674712677,
+   "elo_plus_roster": 187.3661335984295,
+   "carry_2_3": 187.05482165689
+  }
+ },
+ "direct_logloss": {
+  "objective": "logloss",
+  "a": 0.514052730514829,
+  "b_qb_val_elo_per_sd": 7.610487249834785,
+  "b_rush_val_elo_per_sd": 1.6685360007286163,
+  "b_rec_val_elo_per_sd": 0.9953571124621337,
+  "roster_sd": {
+   "qb_val": 0.4800446677736807,
+   "rush_val": 0.26117412847101346,
+   "rec_val": 0.7841615123643365
+  },
+  "fit_loss": 0.626475898129598,
+  "a_elo_only": 0.5518229166666666,
+  "fit_loss_elo_only": 0.6266393491721098,
+  "fit_loss_carry_2_3": 0.6273572758042147,
+  "loso_mean_loss": {
+   "elo_only": 0.6268056947146113,
+   "elo_plus_roster": 0.6273449811088619,
+   "carry_2_3": 0.6273572758042156
+  }
+ }
+}

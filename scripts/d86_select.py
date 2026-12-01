@@ -36,6 +36,8 @@ def parse(path):
 
 
 def reference(cfg):
+    if "_cos_r2" in cfg:
+        return "mt_flip_novegas_state_qbg_cos_r2"
     return "mt_flip_novegas_state_qbg_cos_d80" if "_cos_d80" in cfg else "mt_flip_novegas_state_qbg_cos"
 
 

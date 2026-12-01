@@ -325,6 +325,35 @@ def college_section(hrows):
             + src("<code>results/eval/college_probe.json</code> (<code>scripts/college_probe.py</code>, D90, R46). College play-by-play: cfbfastR-data (sportsdataverse)."))
 
 
+def _player_arms():
+    """Fundamentals: what player ratings, submodels and a roster-based Elo start added inside the deep models (R56)."""
+    t = jl(f"{R}/eval/d86_table.json")
+    if not t:
+        return ""
+    lab = [("mt_flip_novegas_state_qbgsub_cos", "strict pre-snap submodel features"), ("mt_flip_novegas_state_qbgply_cos", "ball-carrier and receiver ratings (yards)"),
+           ("mt_flip_novegas_state_qbgpe_cos", "the same ratings from EPA"), ("mt_flip_novegas_state_qbgplc_cos", "roster-based Elo start"),
+           ("mt_flip_novegas_state_qbgplsub_cos", "ratings + submodels")]
+    by = {(r["config"], r["arch"]): r for r in t}
+    rows = []
+    for cfg, name in lab:
+        cells = [name]
+        for arch in ("per-play", "GRU"):
+            r = by.get((cfg, arch))
+            d = r.get("d_val") if r else None
+            cells.append(f"{d['mean']:+.4f} ± {d['sd']:.4f} <span class=\"muted\">({d['won']}/{d['n']} seasons)</span>" if d else "–")
+        rows.append(cells)
+    if all(c[1] == "–" for c in rows):
+        return ""
+    th = "".join(f"<th>{h}</th>" for h in ("added to the final recipe", "per-play network", "GRU"))
+    tr = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
+    return ("<p><b>Tested inside the deep models</b> (change in validation log loss over four seasons; negative is better):</p>"
+            f'<div class="tablewrap"><table class="txt"><thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
+            "<p>Rating the ball-carriers and receivers who are actually available, from the weekly roster and injury report, adds nothing detectable, with yards or with EPA. "
+            "Estimating each team's season-start Elo from its roster's ratings adds nothing either. The one clear gain is the submodel features for the per-play network (better in all four seasons), "
+            "which bring it level with the GRU; for the GRU itself they add little. These runs came from a different machine than their reference runs; a same-machine re-run with next-season scores is in progress.</p>"
+            + src("<code>results/eval/d86_table.json</code> (<code>scripts/d86_select.py</code>), <code>results/eval/player_carry_fit.json</code> (D81–D83, R56)"))
+
+
 def lineup_section(hrows):
     r = jl(f"{R}/eval/lineup_probe.json")
     if not r:
@@ -345,7 +374,8 @@ def lineup_section(hrows):
             + f"<p><b>Reading it.</b> The closing line beats Elo by {gap:.3f}. Knowing exactly who played, weighted by playing time, recovers {100 * -A['+oracle']['delta_vs_elo'] / gap:.0f}% of that ({ci('+oracle')}); "
               f"what is knowable before kickoff recovers {100 * -A['+pregame']['delta_vs_elo'] / gap:.0f}% ({ci('+pregame')}), most of it from the quarterback alone ({ci('+qb')}). "
               f"Added on top of the spread, availability gives nothing ({b['delta']:+.4f}): the line already has it. Offensive line, skill players and defensive backs carry the signal; defensive line and linebackers carry almost none. "
-              "So lineups are worth pursuing but are not the whole gap to the line: playing time is a crude weight, and the next step is to weight each player by how good he is.</p>"
+              "So lineups are worth pursuing but are not the whole gap to the line: playing time is a crude weight.</p>"
+            + _player_arms()
             + src("<code>results/eval/lineup_probe.json</code> (<code>scripts/lineup_probe.py</code>, D93, R48). Snap counts and weekly rosters: nflverse, 2013–2023."))
 
 

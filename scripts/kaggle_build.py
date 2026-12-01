@@ -155,6 +155,24 @@ def chain_era():
         sweep([f"--seed {i} {b80} {am} {ar}" for am in arms80 for ar in arch3], y)
 
 
+def chain_ref():
+    """D92/D99: the reference recipe re-run with the current trainer (next-season scores, saved validation predictions),
+    the no-selection protocol (--swa), home edge by era (--flip_in --era), and submodel features with valid next-season
+    inputs. All tags carry _cos_r2 so nothing overwrites the earlier runs."""
+    b = BASE + " --xstate_tag _qbg --tag_suffix _cos_r2"
+    arch3 = ARCH2 + [""]
+    for i, y in FOLDS:
+        say("=== submodels fold", y)
+        run("subfeatures.py", {"VAL_SEASON": str(y), "XTAG": "_qbg"}, keep=("SUB_DONE",))
+        run("build_state_seq.py", {"QB_GATE": "1", "SUB_FILE": f"{ROOT}/data/subfeat/sub_cv{y}.parquet", "XSTATE_TAG": f"_qbgsub{y}"}, keep=("XSTATE",))
+        runs = []
+        for ar in arch3:
+            runs += [f"--seed {i} {b} {ar}", f"--seed {i} {b} {ar} --swa 0.2 --max_epochs 20", f"--seed {i} {b} {ar} --flip_in --era"]
+        runs += [f"--seed {i} {BASE} --xstate_tag _qbgsub{y} --tag_suffix _cos_r2 {ar}" for ar in ARCH2]
+        say("=== ref fold", y, f"({len(runs)} runs)")
+        sweep(runs, y)
+
+
 try:
     data()
     say("=== smoke")
@@ -163,7 +181,7 @@ try:
     assert ok and "NEXT " in txt and "FAILED" not in txt, "SMOKE_FAILED"
     for f in glob.glob(f"{ROOT}/results/eval/*smoke*"):
         os.remove(f)
-    {"ps": chain_ps, "era": chain_era}[CHAIN]()
+    {"ps": chain_ps, "era": chain_era, "ref": chain_ref}[CHAIN]()
     say("CHAIN_DONE", CHAIN)
 except BaseException as e:  # keep partial results; the log says what stopped it
     import traceback

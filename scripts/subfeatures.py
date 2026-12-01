@@ -83,7 +83,7 @@ def state_frame(s, feats):
 
 def main():
     tr_s, va_s = F.SPLITS["train"], F.SPLITS["val"]
-    extra = [2024, 2025, 2026] if not os.environ.get("VAL_SEASON") else []
+    extra = [2024, 2025, 2026] if not os.environ.get("VAL_SEASON") else ([va_s[0] + 1] if va_s[0] + 1 <= 2023 else [])  # D91: next season for the next-season score
     feats = json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))["features"]
     frames = []
     for s in tr_s + va_s + extra:

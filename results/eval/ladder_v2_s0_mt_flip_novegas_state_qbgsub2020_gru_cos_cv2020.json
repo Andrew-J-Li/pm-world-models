@@ -1,0 +1,106 @@
+{
+ "tag": "v2_s0_mt_flip_novegas_state_qbgsub2020_gru_cos_cv2020",
+ "args": {
+  "seed": 0,
+  "smoke": false,
+  "max_epochs": 30,
+  "patience": 8,
+  "cosine": true,
+  "tag_suffix": "_cos",
+  "arch": "gru",
+  "window": 0,
+  "width": 256,
+  "layers": 4,
+  "multitask": true,
+  "flip": true,
+  "no_vegas": true,
+  "init_jepa": "",
+  "state": true,
+  "val_only": true,
+  "state_set": "all",
+  "xstate_tag": "_qbgsub2020",
+  "cons": 0.0,
+  "swa": 0.0,
+  "train_window": 0,
+  "recency_hl": 0.0,
+  "era": false,
+  "flip_in": false,
+  "both_views": false,
+  "call_head": false
+ },
+ "train_log": [
+  {
+   "epoch": 1,
+   "val_ll": 0.4504559636116028,
+   "t": 9.109583616256714
+  },
+  {
+   "epoch": 2,
+   "val_ll": 0.443880558013916,
+   "t": 17.209564208984375
+  },
+  {
+   "epoch": 3,
+   "val_ll": 0.44789355993270874,
+   "t": 25.391930103302002
+  },
+  {
+   "epoch": 4,
+   "val_ll": 0.44638192653656006,
+   "t": 33.57620286941528
+  },
+  {
+   "epoch": 5,
+   "val_ll": 0.43307554721832275,
+   "t": 41.605103731155396
+  },
+  {
+   "epoch": 6,
+   "val_ll": 0.44778409600257874,
+   "t": 49.61698246002197
+  },
+  {
+   "epoch": 7,
+   "val_ll": 0.4446938931941986,
+   "t": 57.665903091430664
+  },
+  {
+   "epoch": 8,
+   "val_ll": 0.446134090423584,
+   "t": 65.72809100151062
+  },
+  {
+   "epoch": 9,
+   "val_ll": 0.4450940191745758,
+   "t": 73.80876088142395
+  },
+  {
+   "epoch": 10,
+   "val_ll": 0.44527000188827515,
+   "t": 81.86997151374817
+  },
+  {
+   "epoch": 11,
+   "val_ll": 0.43467435240745544,
+   "t": 91.71205592155457
+  },
+  {
+   "epoch": 12,
+   "val_ll": 0.450094997882843,
+   "t": 103.89896845817566
+  },
+  {
+   "epoch": 13,
+   "val_ll": 0.4367736876010895,
+   "t": 116.01128458976746
+  }
+ ],
+ "best_val_ll": 0.43307554721832275,
+ "val_ll_tta": 0.43536198139190674,
+ "flip_gap_mean_abs": 0.027159443125128746,
+ "flip_gap_p95": 0.07432607561349869,
+ "val_ll_flipview": 0.43955546617507935,
+ "next_season": 2021,
+ "next_ll": 0.4496132731437683,
+ "next_ll_tta": 0.4532228112220764
+}

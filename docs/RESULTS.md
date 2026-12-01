@@ -1651,3 +1651,55 @@ contract per quote, conservative fills, no fees.
 a snap is computed from the official state after the previous play (penalty decisions, review
 outcomes, spot, clock), and we granted that 10 s after the play ended. That timing is the source
 of R52's positive market-making rows (R53).
+
+## R56 — Player ratings, submodels in the deep models, roster-based Elo start (D81–D83)
+
+Kaggle run `nflwm-ps` (97.5 minutes, 2× T4). `results/eval/ladder_v2_s*_qbg{ply,pe,plc,sub*,plsub*}_*_cos_cv*.json`,
+`results/eval/player_carry_fit.json`, `subfeatures_cv*.json`; table from `scripts/d86_select.py`.
+- Four rolling folds, one seed per fold, D78 recipe.
+- Δ is validation log loss vs the `_qbg` reference on the same fold. The reference runs came from
+  Colab, these from Kaggle; a same-machine reference re-run (`nflwm-ref`) is in progress.
+
+| added input | per-play network | GRU |
+|---|---|---|
+| strict pre-snap submodels (D82) | **−0.0032 ± 0.0009 (4/4)** | −0.0008 ± 0.0009 (3/4) |
+| ball-carrier/receiver ratings, yards (D81) | −0.0003 ± 0.0021 (2/4) | −0.0009 ± 0.0032 (2/4) |
+| the same ratings from EPA | +0.0008 ± 0.0023 (1/4) | −0.0006 ± 0.0031 (2/4) |
+| roster-based Elo start (D83) | −0.0007 ± 0.0014 (2/4) | −0.0001 ± 0.0004 (2/4) |
+| ratings + submodels | −0.0015 ± 0.0027 (2/4) | −0.0012 ± 0.0032 (3/4) |
+
+- **Submodels help the per-play network in every fold.** It reaches 0.4635, level with the GRU
+  (0.4633). For the GRU the gain is small.
+- **Player ratings add nothing detectable,** with yards or with EPA.
+  - Coverage: weekly ACT rosters were used for 13,356 of 14,904 team-games.
+  - 3,034 player-weeks were removed by Out/Doubtful designations.
+  - Roster status values: ACT 676,810; RES 84,293; DEV 73,803; CUT 50,120; INA 26,108.
+- **Roster-based Elo start (D83) is not supported.** Direct log-loss fit on 2003–2019:
+  a = 0.514, QB +7.6 Elo per SD, rushing +1.7, receiving +1.0.
+  - Leave-one-season-out log loss: Elo only 0.62681; Elo + roster 0.62734 (worse); fixed ⅔ carry
+    0.62736.
+  - Margin-MSE version: ⅔ carry is best out of sample (187.05 vs 187.14 Elo only vs 187.37 with
+    roster).
+  - The roster terms do not help out of sample. This matches R34.
+- **Next-season scores** exist for the non-submodel arms but have no reference yet. For the
+  submodel arms they are invalid in this run (submodel features were not built for the following
+  season). Both are fixed in `nflwm-ref`.
+
+**Verdict so far (pending the same-machine reference):**
+- Submodel features join the per-play recipe.
+- Player ratings and the roster-based Elo start do not.
+
+### R43 addendum — goal-line counterfactuals by pass propensity (D84, pre-registered)
+
+`results/analysis/cf_strata.json` (`scripts/cf_strata.py`). P(pass) comes from the strict
+pre-snap submodel's main fold (trained 1999–2022). Of the 1,099 goal-line snaps, 666 fall in the
+mixed band 0.25–0.75, 243 in 0.35–0.65, 415 are run-heavy and 18 pass-heavy.
+
+Run − pass ΔWP in the mixed band (points):
+- GRU: +0.10 [−0.39, +0.57], +0.52 [+0.41, +0.62], +0.35 [+0.23, +0.47];
+- per-play network: +0.45 [+0.26, +0.66], +0.55 [+0.36, +0.74], −0.09 [−0.47, +0.29];
+- JEPA: −0.57 [−2.05, +0.94], +0.14 [−0.11, +0.40], −0.47 [−1.22, +0.29].
+
+In the narrower band every model is within ±0.6 points. Restricting to snaps where both calls are
+realistic does not change the conclusion: the difference is under one point, and its sign is not
+consistent across models.
