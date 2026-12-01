@@ -157,3 +157,13 @@ ul.timeline li { margin: 0 0 10px; }
 code { overflow-wrap: anywhere; word-break: break-word; }
 .hr .val small { white-space: normal; }
 @media (max-width: 560px) { .hr { grid-template-columns: minmax(0, 1fr) 9.5em; } .hr .val { white-space: normal; } }
+.t-final-candidate { color: var(--pos); background: color-mix(in srgb, var(--pos) 10%, transparent); }
+.t-validated { color: var(--accent); }
+.t-tied\,-not-chosen { color: var(--c2); }
+/* tables: wrap text instead of forcing horizontal scroll; numbers stay on one line */
+th, td { white-space: normal; overflow-wrap: break-word; }
+td:first-child { min-width: 8em; }
+@media (max-width: 760px) { table { font-size: 12.5px; } th, td { padding: 5px 6px; } th { font-size: 12px; } }
+@media (max-width: 480px) { table { font-size: 11.5px; } th, td { padding: 4px 4px; } td:first-child { min-width: 6.5em; } }
+/* four-season tables: on phones keep model, mean and Δ (per-season columns are in the source files) */
+@media (max-width: 480px) { .cv4 th:nth-child(n+2):nth-child(-n+5), .cv4 td:nth-child(n+2):nth-child(-n+5) { display: none; } td:first-child { min-width: 0; } }

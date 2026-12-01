@@ -257,12 +257,40 @@ def build(ctx):
                       "results": [("Validation 2023 log loss per seed (best epoch)", ", ".join(f4(r["best_val_ll"]) for r in runs), "R24"),
                                   ("Mean", f4(st.mean(r["best_val_ll"] for r in runs)), "R24"),
                                   ("Test", "not yet scored: one pre-registered test at the end (D71)", "D71")]})
+    # ---- round 15 (D72): four rolling validation seasons
+    import site_cv as SCV
+    D = SCV.data()
+    def r4(d, rid):
+        return [(f"Validation {y} (trained on seasons before {y})", f4(d[y]), rid) for y in SCV.FOLDS if y in d] + \
+               ([("Mean of 4 seasons", f4(st.mean(d.values())), rid)] if len(d) == 4 else [])
+    extra = [("mlp_state", "Small MLP · no market + team/QB state (_qbg)", "Feature model", "The comparison bar for the simple and JEPA pools.",
+              "2-layer MLP (width and dropout from an 8-config grid chosen on each validation season).", "18 no-market hand features + 16 team/QB state differences (⅔ carryover, trick-play QB fix).", D["mlp_state"], "R35, R39", "<code>scripts/mlp_state.py</code>"),
+             ("mlp_sub", "Small MLP · + team/QB state + strict submodel features (D73)", "Feature model", "Stacked model: 11 features from gradient-boosted submodels that see nothing about the current play.",
+              "Same MLP grid.", "As above + pass probability, expected yards, series conversion, drive outcome (5 classes), expected drive points; out-of-fold for training seasons.", D["mlp_sub"], "R39", "<code>scripts/subfeatures.py</code>, <code>scripts/mlp_state.py</code>"),
+             ("s5_w128", "S5 v2 transformer 128×2 (team/QB state)", "Deep supervised (sequence)", "Size sweep (D70) on four seasons.",
+              "Causal transformer, 2 layers × 128, same heads and recipe as S5 v2.", "Play tokens + team/QB state (_qbg).", D["tf128"], "R36", "<code>scripts/train_sup2.py</code>"),
+             ("s5_w64", "S5 v2 transformer 64×1 (team/QB state)", "Deep supervised (sequence)", "Size sweep (D70): too small.",
+              "Causal transformer, 1 layer × 64.", "Play tokens + team/QB state (_qbg).", D["tf64"], "R36", "<code>scripts/train_sup2.py</code>"),
+             ("jepa_state_all", "JEPA latent · EMA + team/QB state, horizons 1…32", "JEPA", "JEPA given team/QB strength in every token.",
+              "EMA JEPA (4 × 256 causal encoder + MLP predictor), no IDs, no market, + 16 state inputs; frozen, tuned-MLP readout.", "Play tokens + team/QB state (_qbg).", D["j_all"], "R37, R38", "<code>scripts/train_jepa.py</code>, <code>scripts/mlp_probe.py</code>"),
+             ("jepa_state_k124", "JEPA latent · EMA + team/QB state, horizons 1, 2, 4 (JEPA candidate)", "JEPA", "Short prediction horizons; the JEPA candidate for the final test.",
+              "As above with prediction horizons k ∈ {1, 2, 4} plays only.", "Play tokens + team/QB state (_qbg).", D["j_k124"], "R37, R38", "<code>scripts/train_jepa.py</code>, <code>scripts/mlp_probe.py</code>")]
+    for cid, name, kind, summ, arch, inp, d, rid, code in extra:
+        if d:
+            cards.append({"id": cid, "name": name, "kind": kind, "summary": summ, "arch": arch, "inputs": inp,
+                          "training": "Four rolling folds: each trained on 1999 → season before the validation year; validation only (D72).",
+                          "code": code, "results": r4(d, rid)})
+    for c in cards:  # add the four-season results to the existing per-play / GRU / transformer cards
+        k = {"h_win0": "k0", "h_win1": "k1", "h_gru": "gru", "s5_state": "tf"}.get(c["id"])
+        if k and D[k]:
+            c["results"] = c["results"] + r4(D[k], "R36")
     return cards
 
 
 STATUS = {  # D76 pools; everything not listed is superseded by the no-market / current-state rules
-    "s5_state": "candidate pool", "h_win0": "candidate pool", "h_win1": "candidate pool", "h_gru": "candidate pool",
-    "jepa_ema_nomarket": "candidate pool",
+    "h_win0": "final candidate", "h_gru": "final candidate", "jepa_state_k124": "final candidate",
+    "s5_state": "tied, not chosen", "h_win1": "validated", "mlp_state": "baseline", "mlp_sub": "validated", "s5_w128": "validated",
+    "s5_w64": "dropped", "jepa_state_all": "validated", "jepa_ema_nomarket": "validated",
     "mlp_novegas": "baseline", "s5_base": "baseline", "jepa_untrained_nomarket": "baseline", "spread_only": "baseline", "elo_pregame": "baseline",
     "s5_clock": "dropped", "s5_state_resetteam": "dropped", "s5_state_resetall": "dropped", "s5_jepa_init": "dropped",
     "s5_state_inj": "dropped", "s5_state_px": "dropped", "h_win4": "dropped", "h_win16": "dropped", "jepa_sigreg_nomarket": "dropped"}
@@ -293,7 +321,7 @@ def render(cards, head, src):
     if rest:
         groups.append(("Other", rest))
     jump = ('<nav class="jump">' + " · ".join(f'<a href="#fam{i}">{t}</a> ({len(cs)})' for i, (t, cs) in enumerate(groups)) + "</nav>"
-            '<p class="muted">Tags: <span class="tag t-candidate-pool">candidate pool</span> in the final selection (D71, D76) · '
+            '<p class="muted">Tags: <span class="tag t-final-candidate">final candidate</span> goes to the final test (D78) · <span class="tag t-validated">validated</span> four-season results, not chosen · <span class="tag t-tied,-not-chosen">tied, not chosen</span> · '
             '<span class="tag t-baseline">baseline</span> comparison bar · <span class="tag t-dropped">dropped</span> tested, did not help · '
             '<span class="tag t-superseded">superseded</span> earlier phase (market inputs or identity embeddings) · '
             '<span class="tag t-reference">reference</span> external · <span class="tag t-case-study">case study</span></p>')

@@ -112,10 +112,12 @@ def reorganize():
              + LLNOTE + extract + clock + mk + reprice + "".join(h for _, h in k_secs))
     BUF["markets.html"] = [mbody, BUF["fundamentals.html"][1] + BUF["kalshi.html"][1]]
     del BUF["kalshi.html"]
-    f_secs = [(t, h.replace("4 · Who is playing", "3 · Who is playing", 1)) for t, h in f_secs]
-    d_secs = [(t, fold_tables(h) if t.startswith(("Play-by-play, every season", "Field coverage")) else h) for t, h in d_secs]
+    import site_cv as SCV
+    f_secs = [(t, h.replace("4 · Who is playing", "3 · Who is playing", 1) + (SCV.carry_section() if t.startswith("4 · Who is playing") else "")) for t, h in f_secs]
+    d_secs = [(t, fold_tables(h) if t.startswith(("Play-by-play, every season", "Field coverage")) else (h + SCV.gbm_sentence() if t.startswith("Injuries") else h)) for t, h in d_secs]
     BUF["data.html"][0] = d_pre + "".join(h for _, h in d_secs)
     BUF["fundamentals.html"][0] = f_pre + "".join(h for _, h in f_secs)
+    import site_cv as SCV
 
     # ---- Win probability: lead with the current (no-market) story and the final-test design
     hdr_end = w_pre.index("</header>") + len("</header>")
@@ -130,11 +132,14 @@ def reorganize():
 <li><b>Chosen on four validation seasons</b> (2020, 2021, 2022, 2023; each trained only on earlier seasons), by the mean over the four. Ties within one standard error go to the simpler model.</li>
 <li><b>Trained identically:</b> 1999–2022, early stopping and any readout choice on 2023, 3 seeds; the prediction is the average of the seeds.</li>
 <li><b>Scored once on 2024–25:</b> each candidate vs the no-market hand-feature MLP, plus the three pairwise comparisons; 6 tests, Holm-corrected. 2024–25 has been looked at in earlier phases, so it is disclosed as not blind.</li>
-<li><b>Prospective check on 2026 weeks 1–12,</b> which has never been used to fit or select anything. Markets and nflfastR are shown alongside, descriptively.</li></ol>""" + pending("Results appear here after round 15 (four-season validation) and the final runs.")
+<li><b>Prospective check on 2026 weeks 1–12,</b> which has never been used to fit or select anything. Markets and nflfastR are shown alongside, descriptively.</li></ol>""" + pending("Results appear here when the final runs finish (in progress).")
     earlier = (rest_pre.replace("<figure>", "<h2>Earlier phase: with market inputs (test 2024–25)</h2><p>Before the no-market rule (D58), models could use the pregame spread and total. These were scored once on test and are kept for reference; every one trails nflfastR's Vegas-anchored model.</p><figure>", 1))
     w_head = head("Win probability", "Where the no-market models stand, and the final test",
                   "Since D58 every model is built without market inputs and selected on validation; one pre-registered test comes at the end. Earlier with-market results are kept further down.")
-    BUF["winprob.html"][0] = w_head + LLNOTE + final + nomkt + earlier + "".join(h for _, h in w_secs)
+    import site_cv as SCV
+    nomkt = nomkt.replace("No market inputs: where the models stand on validation", "Screening on 2023 alone (superseded by the four seasons above)", 1)
+    nomkt = collapse(nomkt, "Show the 2023-only screening table")
+    BUF["winprob.html"][0] = w_head + LLNOTE + final + SCV.winprob_section(mcard) + nomkt + earlier + "".join(h for _, h in w_secs)
 
     # ---- JEPA page absorbs Probes: current result up top, the with-market history folded
     p_pre, p_secs = split_sections(BUF["probes.html"][0])
@@ -149,6 +154,7 @@ def reorganize():
     for t, h in j_secs:
         if t.startswith("All runs"):
             out.append(now)
+            out.append(SCV.jepa_static_section())
             out.append(hist)
             out.append(collapse(h, "Show every training run"))
         else:
@@ -234,7 +240,9 @@ AUDIT_HTML = """<h2>Decisions that shaped the results</h2>
 <li><b>Timeout rows</b> carry out-of-order timestamps; excluded when finding the next play (D66).</li>
 <li><b>Trick-play quarterbacks</b> (WR/RB/punter passes) had become the "active QB" on 0.2–0.4% of team-plays; fixed (D72).</li>
 <li><b>Injury state and penalty/play-call extras</b> made both the transformer and the small MLP worse; dropped (R29, R30, R32). A cross-session file difference could not be fully ruled out.</li>
-<li><b>GPU VM reclaimed twice.</b> The transformer size sweep and the round 9–13 checkpoints were lost; result files were kept (one reconstructed from the run log, as noted). The four-season re-run retrains everything that matters.</li></ul>"""
+<li><b>R27 reversed by four seasons.</b> On 2023 alone, models that see only the current play looked as good as sequence models. Across 2020–23 the GRU and transformer win in all four seasons (about −0.004): single-season validation had hidden a real effect (R36).</li>
+<li><b>Final-test chain bugs, caught before anything was scored.</b> A PowerShell variable clash ($s vs $S is case-insensitive) and file paths corrupted by escape sequences (\b, \f) made early launches fail; uploads of ~85 MB files fail on the Colab file API and are now sent in 15 MB chunks with size checks.</li>
+<li><b>GPU VM reclaimed twice.</b> The transformer size sweep and the round 9–13 checkpoints were lost; result files were kept (one reconstructed from the run log, as noted). The four-season re-run retrains everything that matters. It happened twice more (idle VMs while files trickled in, and when the agent session ended); chains now run as detached processes, each VM builds its own data, and idle waits keep the kernel busy.</li></ul>"""
 
 
 LLNOTE = ("<details class=\"llnote\"><summary><b>How to read log loss</b> (and what it means in plain probabilities)</summary>"
@@ -349,8 +357,16 @@ def main():
         v = [x["best_val_ll"] for x in v if x]
         return st.mean(v) if len(v) == 3 else None
     v_state, v_win0, v_base = _mean_val("_state"), _mean_val("_state_win0"), _mean_val("")
-    _ms0 = jl(f"{R}/eval/mlp_state.json") or {"arms": {}}
-    _ov = []
+    import site_cv as SCV
+    _D = SCV.data()
+    _m4 = lambda d: st.mean(d.values()) if len(d) == 4 else None
+    _ov = [(lab, sub_, _m4(_D[k]), cls) for lab, sub_, k, cls in (
+        ("small MLP · hand features", "per play · simple", "mlp", "v"), ("small MLP · + team/QB state", "per play · simple", "mlp_state", "v"),
+        ("small MLP · + state + submodels", "per play · simple", "mlp_sub", "v"), ("per-play network · candidate", "this play only · multitask + flip · simple", "k0", "v"),
+        ("GRU · candidate", "whole game · sequence", "gru", "jepa"), ("transformer 256×4", "whole game · sequence", "tf", "jepa"),
+        ("JEPA + state · candidate", "frozen latent + readout", "j_k124", "bad")) if _m4(_D[k])]
+    _ms0 = {"arms": {}}
+    _ov_old = []
     for lab, sub_, val, cls in (("small MLP · hand features", "per play · simple", _ms0["arms"].get("feat", {}).get("val_mean"), "v"),
                                 ("small MLP · + team/QB state", "per play · simple", _ms0["arms"].get("feat+state", {}).get("val_mean"), "v"),
                                 ("transformer · no team state", "whole game · sequence", v_base, "jepa"),
@@ -359,25 +375,25 @@ def main():
                                 ("GRU · + team/QB state", "whole game · sequence", _mean_val("_state_gru"), "jepa"),
                                 ("window · + previous play", "two plays · sequence", _mean_val("_state_win1"), "jepa")):
         if val:
-            _ov.append((lab, sub_, val, cls))
+            _ov_old.append((lab, sub_, val, cls))
     _ov.sort(key=lambda r: r[2])
     overview_chart = ("<h2>Where the no-market models stand</h2>"
-                      '<div class="legend"><span><i class="sw v"></i>per-play (simple)</span><span><i class="sw" style="background:var(--c3)"></i>uses earlier plays (sequence)</span></div>'
-                      + "<figure>" + hrows(_ov, _ov[0][2], 0.012) + "<figcaption>Validation log loss on 2023 (3-seed means; lower is better). Screening only: 2023 has 285 games, so gaps under ~0.003 are noise. Final selection uses four seasons (2020–23) and the winners face one pre-registered test (Win probability page).</figcaption></figure>") if _ov else ""
+                      '<div class="legend"><span><i class="sw v"></i>per play (simple)</span><span><i class="sw" style="background:var(--c3)"></i>uses earlier plays (sequence)</span><span><i class="sw" style="background:var(--neg)"></i>JEPA</span></div>'
+                      + "<figure>" + hrows(_ov, _ov[0][2], 0.03) + "<figcaption>Mean validation log loss over four seasons (2020–23; each trained only on earlier seasons; lower is better). The three marked candidates go to one pre-registered test on 2024–25 and 2026 (Win probability page).</figcaption></figure>") if _ov else ""
     body += f"""<div class="stats">
  <div class="stat"><div class="v">0.03–0.04</div><div class="k">how much the Kalshi and Polymarket mids beat our best model <i>without</i> market inputs: about the value of the pregame line. With the closing line, models tie the markets (R20)</div></div>
- <div class="stat"><div class="v">{f4(v_state) if v_state else '–'}</div><div class="k">best no-market model so far (validation 2023): transformer + current team/QB strength carried over the offseason, vs {f4(0.4723)} for a plain MLP (R24)</div></div>
- <div class="stat"><div class="v">≈</div><div class="k">the JEPA without market inputs vs an untrained encoder: 0.4881 vs 0.4893 test (R22). Healthy, not collapsed, but not more informative</div></div>
+ <div class="stat"><div class="v">−0.02</div><div class="k">log loss gained by knowing each team's and quarterback's current strength, consistent over four validation seasons; the single biggest gain without market inputs (R35, R39)</div></div>
+ <div class="stat"><div class="v">+0.005</div><div class="k">how far the best JEPA latent trails a plain MLP on the same inputs over four seasons (R38). Healthy, not collapsed, but not more informative</div></div>
  <div class="stat"><div class="v">~1 s</div><div class="k">Kalshi starts repricing a touchdown within about a second of the score; about 6¢ in total, half of it within 2–3 s (R26)</div></div>
 </div>
 {overview_chart}
 <h2>The short version</h2>
 <p>Each game becomes a sequence of play tokens: the pre-snap state plus what happened on the previous play. A causal transformer encodes the game so far, and a JEPA predictor forecasts the <b>latent</b> state 1–32 plays ahead. We trained it with four ways of preventing collapse, probed what the latent knows, and compared everything with simple models and the betting market on the same plays.</p>
 <p><b>The market is the best win-probability model.</b> Kalshi and Polymarket mids agree to within 0.001 log loss. A model given the closing Vegas line ties them; without any market input, every model is 0.03–0.04 worse, about what the pregame line is worth. There is no trading edge: touchdowns are repriced within seconds and a round trip costs 1.5–2.5¢ a side.</p>
-<p><b>Without market inputs, what helps is knowing who is playing.</b> Each team's current Elo and efficiency, and the active quarterback's form, computed only from earlier games and carried over the offseason, improve the transformer on validation (0.4689 → 0.4650). Resetting those ratings to league average each September is worse than using none. The game's own history does not help: a model that sees only the current play does as well as one that attends to the whole game (R27), and a clock feature adds nothing.</p>
-<p><b>The JEPA is healthy but adds nothing beyond the current state.</b> Without a regulariser it collapses and is worse than an untrained network. With EMA, VICReg or SIGReg it stays healthy, but without market inputs it matches an untrained encoder of the same shape, which already carries the current state almost losslessly. An earlier tie with hand features relied on the spread being inside the tokens.</p>
+<p><b>Without market inputs, knowing who is playing matters most.</b> Each team's current Elo and efficiency and the active quarterback's form, computed only from earlier games and carried over the offseason, cut log loss by about 0.02 across four validation seasons. How much to carry over barely matters (⅔ kept); resetting to league average each September hurts. The game's own history adds a further ~0.004 (a GRU or transformer vs a per-play network, better in all four seasons). Injury and play-call details add almost nothing, even to a model that cannot memorise games.</p>
+<p><b>The JEPA is healthy but adds nothing beyond its inputs.</b> Without a regulariser it collapses. With EMA, VICReg or SIGReg it stays healthy, but its frozen latent never beats a plain MLP on the same inputs: about 0.005 worse over four seasons, even with team/QB strength added. With those ratings in its input it also spends capacity on them at the expense of field position and down.</p>
 <p><b>Counterfactuals:</b> a stochastic world model, on three seeds, finds running and passing at the goal line worth the same on average. The Lynch call stays an illustration.</p>
-{pending("Running (round 15): every shortlisted model refit on four rolling validation seasons (2020–2023, ~1,100 games instead of 285) after an external audit (D72): small MLPs with team/QB state and strictly pre-snap submodel features (pass probability, expected yards, series conversion, drive outcome; D73), transformers of three sizes, a GRU and window models, and JEPAs with and without team/QB state. Then one pre-registered test of three candidates on 2024–25 (D71), plus a prospective check on 2026. Earlier test-set numbers on this site are from previous phases and are labelled as such.")}
+{pending("Running now: the single pre-registered final test (D78). The three candidates chosen on four validation seasons, the per-play network (simple), the GRU (sequence) and the JEPA + team/QB state (JEPA), each trained with 3 seeds, are scored once against the no-market hand-feature MLP on 2024–25 and on 2026 weeks 1–12, which was never used for anything. Results will appear on the Win probability page.")}
 <h2>Pages</h2>
 <div class="pages">
  <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play, how penalties and injuries are encoded, the home/away flip, and the Kalshi extract.</div></a>
@@ -716,7 +732,7 @@ def main():
                 "Encode the game so far, predict the embedding of the game k plays later, and keep the embedding space alive.")
     body += f"""<h2>Design</h2>
 <p>The <b>context encoder</b> is a 4-layer, 256-wide causal transformer (5.4M parameters) over play tokens. Token <i>t</i> holds play <i>t</i>'s pre-snap state (score, clock, down, distance, field position, timeouts, spread and total) plus the observed outcome of play <i>t−1</i> (type, yards, turnover, score, penalty, involved players), with team embeddings. The <b>predictor</b> is an MLP that maps z<sub>t</sub> and a horizon embedding to z<sub>t+k</sub>, for k ∈ {{1, 2, 4, 8, 16, 32}} plays. Nothing about play <i>t</i>'s own outcome enters token <i>t</i>.</p>
-<p><b>Collapse control:</b> an EMA target with stop-gradient (I-JEPA style); VICReg variance and covariance; SIGReg (LeJEPA / LeWorldModel: Epps–Pulley normality on 256 random projections, end-to-end); and none. Each method's strength was chosen on validation by a rule written down beforehand. Our SIGReg weight is on a smaller scale than LeJEPA's default (about 20× weaker at the selected λ). A reference-scale re-run is queued.</p>
+<p><b>Collapse control:</b> an EMA target with stop-gradient (I-JEPA style); VICReg variance and covariance; SIGReg (LeJEPA / LeWorldModel: Epps–Pulley normality on 256 random projections, end-to-end); and none. Each method's strength was chosen on validation by a rule written down beforehand. Our SIGReg weight is on a smaller scale than LeJEPA's default (about 20× weaker at the selected λ). A reference-scale re-run was not done (out of scope for this study).</p>
 <h2>Two ways to collapse</h2>
 <figure><div class="chart" id="std"></div><figcaption>Mean per-dimension std of z on validation (seed 0). "none" shrinks to 0.010: scale collapse.</figcaption></figure>
 <figure><div class="chart" id="rk"></div><figcaption>RankMe (effective rank, of 256). SIGReg at λ=0.1 sits near 15 with a healthy std: dimensional collapse. RankMe is scale-invariant, so it misses "none".</figcaption></figure>
@@ -886,7 +902,7 @@ def main():
     nomarket_val_html = ("<h2>No market inputs: where the models stand on validation</h2>"
                          "<p>Under the no-market rule (D58) every model is selected on 2023 only; none of these has been scored on test. The plain MLP on the no-market hand features scores <b>0.4723</b> on the same validation season. One pre-registered test of three final candidates (best simple, best sequence model, best JEPA) comes at the end (D71).</p>"
                          + table(["model (no market inputs)", "val per seed", "mean"], _lr)
-                         + "<p><b>Reading it.</b> Knowing who is playing helps. The reset rows are retrained models whose ratings restart at league average each September (not an inference-time ablation); that hurts more than having no ratings, because early-season ratings from one or two games are noise. Within-game history does not: the per-play network (k=0) sees no earlier plays at all, yet matches the sequence models. It also beats the small MLP by 0.006, so the transformer's edge came from its training recipe (multitask heads, home/away flip), not from history; the final comparison now treats k=0 as a <i>simple</i> model (D76). Seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
+                         + "<p><b>Reading it.</b> Knowing who is playing helps. The reset rows are retrained models whose ratings restart at league average each September (not an inference-time ablation); that hurts more than having no ratings, because early-season ratings from one or two games are noise. On 2023 alone, within-game history looked useless; four seasons reversed this (history helps by ~0.004, see above). It also beats the small MLP by 0.006, so the transformer's edge came from its training recipe (multitask heads, home/away flip), not from history; the final comparison now treats k=0 as a <i>simple</i> model (D76). Seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
                          + "<p><b>Why these are screening numbers now.</b> 2023 has only 285 games, so the standard error of a paired difference is about 0.003 and most gaps above are 1–2 standard errors. After an external audit, final selection uses four rolling validation seasons (2020–2023; D72), with the trick-play quarterback fix (a WR or punter who throws no longer becomes the \"active QB\").</p>"
                          + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>), <code>results/eval/mlp_state.json</code> (<code>scripts/mlp_state.py</code>; reconstructed from the run log after a VM reclaim); R24, R27, R29, R30, R32")) if _lr else ""
     body = head("Win probability · test 2024–25, evaluated once", "With market inputs, every model trails the Vegas-anchored reference",
@@ -1061,7 +1077,7 @@ def main():
 <li>Vocabularies come from training seasons only. No end-of-play fields enter a pre-snap token. nflfastR model outputs are on an enforced forbidden-input list.</li></ul>
 <h2>Known shortfalls</h2>
 <ul><li><b>The test set has been looked at before.</b> Baselines and several earlier models (R7, R10, R16, R19, R22 and the first team-state test) were scored on 2024–25. All current selection uses validation only, and the final comparison is pre-registered (D71), but the test is not untouched.</li>
-<li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; a size sweep is running (D70).</li>
+<li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; the four-season comparison found 64×1 too small, while 128×2, 256×4 and a 2-layer GRU are close (R36).</li>
 <li><b>Single-season validation is noisy.</b> 285 games in 2023 give a paired standard error of about 0.003, so most ladder differences are 1–2 SE. Final selection moves to four rolling folds (D72).</li>
 <li><b>Team/QB state is a validation result.</b> An earlier test of team/QB state (before the current-state redesign) did not confirm a gain, so the ladder improvement is unconfirmed until the final test.</li>
 <li><b>Small market samples.</b> 49 games of exact Kalshi bid/ask; 177–278 games of 1-minute candles. Candles were validated against the exact tape (0.77¢ mean gap).</li>
@@ -1070,11 +1086,9 @@ def main():
 <li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
-<ul><li>Done since the last update: injury state and penalty/play-call extras both hurt and were dropped (R29, R30, R32); a strict pre-snap pass-probability submodel beats nflfastR's (R31); the quarterback trick-play fix (D72). The GPU VM was reclaimed mid-sweep, losing the size sweep; it is folded into round 15.</li>
-<li>Round 15: four-fold rolling validation of every shortlisted model, including the stacked small model with submodel features (D73).</li>
-<li><b>Selection on rolling validation (D72):</b> the 2023-only results are screening. Shortlisted models are refit on four blocked folds (validate on 2020, 2021, 2022, 2023; train on everything before), about 1,100 validation games instead of 285, because a 2023-only gain of 0.004 is only ~1.4 standard errors.</li>
-<li>Run the single Holm-corrected test of the three candidates on 2024–25 (D71), and score the same frozen models on <b>2026 weeks 1–12</b> as a prospective check: 2026 has never been used to fit or select anything.</li>
-<li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>
+<ul><li>Done: four-season validation of every shortlisted model (R33–R39). Injury and play-call details add almost nothing even to a model that cannot memorise games; ⅔ carryover kept; game history helps (~0.004); the JEPA trails a plain MLP on the same inputs by ~0.005; candidates chosen: per-play network, GRU, JEPA + team/QB state.</li>
+<li>Running: the single pre-registered final test on 2024–25 and 2026 (D78), then the market comparison on the same plays.</li>
+<li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), a larger market sample.</li></ul>
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
     page("limits.html", body)

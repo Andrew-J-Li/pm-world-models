@@ -1,0 +1,155 @@
+"""Four-fold rolling-validation sections for the site (D72; R33-R39). Reads results/eval/*_cv*.json."""
+import glob
+import json
+import os
+import re
+import statistics as st
+
+R = "results"
+FOLDS = ("2020", "2021", "2022", "2023")
+
+
+def jl(p):
+    return json.load(open(p)) if os.path.exists(p) else None
+
+
+def f4(x):
+    return f"{x:.4f}"
+
+
+def ladder(arm):
+    out = {}
+    for f in glob.glob(f"{R}/eval/ladder_v2_s*_mt_flip_novegas_state_qbg{arm}_cos_cv*.json"):
+        out[re.search(r"_cv(\d{4})\.json$", f).group(1)] = jl(f)["best_val_ll"]
+    return out
+
+
+def mlp_arm(prefix, key):
+    out = {}
+    for y in FOLDS:
+        r = jl(f"{R}/eval/{prefix}_cv{y}.json")
+        if r and key in r["arms"]:
+            out[y] = r["arms"][key]["val_mean"]
+    return out
+
+
+def jepa(kind):
+    out = {}
+    for f in glob.glob(f"{R}/eval/mlp_probe_grid_3ckpts_*_cv20??.json"):
+        y = re.search(r"_cv(\d{4})\.json$", f).group(1)
+        for k, v in jl(f)["ckpts"].items():
+            arm = "none" if "state" not in k else ("k124" if "k1-2-4" in k else "kall")
+            if arm == kind:
+                out[y] = v["val"]["mlp_z"]
+    return out
+
+
+def diff_stats(a, b):
+    ys = [y for y in FOLDS if y in a and y in b]
+    d = [a[y] - b[y] for y in ys]
+    if len(d) < 2:
+        return None
+    return st.mean(d), st.stdev(d) / len(d) ** 0.5, sum(x < 0 for x in d), len(d)
+
+
+def table(cols, rows, hl=(), cls=""):
+    h = "".join(f"<th>{c}</th>" for c in cols)
+    b = "".join(f'<tr{" class=hl" if i in hl else ""}>' + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for i, r in enumerate(rows))
+    return f'<div class="tablewrap {cls}"><table><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table></div>'
+
+
+def pool_table(rows, ref, mcard):
+    """rows: (card_id, label, dict fold->val). Δ vs ref dict."""
+    out = []
+    for cid, lab, d in rows:
+        if len(d) < 4:
+            continue
+        ds = diff_stats(d, ref) if d is not ref else None
+        out.append([mcard(lab, cid)] + [f4(d[y]) for y in FOLDS] + [f4(st.mean(d[y] for y in FOLDS)),
+                    "ref." if ds is None or d is ref else f"{ds[0]:+.4f} ±{ds[1]:.4f}<br><small>{ds[2]}/{ds[3]} seasons better</small>"])
+    return out
+
+
+def data():
+    D = {"k0": ladder("_win0"), "k1": ladder("_win1"), "gru": ladder("_gru"), "tf": ladder(""), "tf128": ladder("_w128l2"),
+         "tf64": ladder("_w64l1"), "mlp": mlp_arm("mlp_state_sub", "feat"), "mlp_state": mlp_arm("mlp_state_sub", "feat+state(qbg)"),
+         "mlp_sub": mlp_arm("mlp_state_sub", "feat+state(qbg)+sub"), "j_none": jepa("none"), "j_all": jepa("kall"), "j_k124": jepa("k124")}
+    D["carry"] = {lab: mlp_arm("mlp_state_carry", key) for lab, key in (("½", "_qbg_c50"), ("⅔ (kept)", "feat+state(qbg)"), ("¾", "_qbg_c75"),
+                                                                        ("1 (full)", "_qbg_c100"), ("roster-fitted ≈0.43", "_qbg_roster"))}
+    D["gbm"] = {y: (jl(f"{R}/eval/wp_gbm_cv{y}.json") or {}).get("arms", {}) for y in FOLDS}
+    return D
+
+
+def winprob_section(mcard):
+    D = data()
+    if len(D["gru"]) < 4:
+        return ""
+    head = ["model"] + list(FOLDS) + ["mean", "Δ vs ref."]
+    simple = pool_table([("mlp_novegas", "small MLP · hand features", D["mlp"]), ("mlp_state", "small MLP · + team/QB state (reference)", D["mlp_state"]),
+                         ("mlp_sub", "small MLP · + state + submodel features", D["mlp_sub"]), ("h_win0", "<b>per-play network (k=0) · candidate</b>", D["k0"])],
+                        D["mlp_state"], mcard)
+    seq = pool_table([("h_win0", "per-play network k=0 (reference, no history)", D["k0"]), ("h_win1", "window · + previous play", D["k1"]),
+                      ("h_gru", "<b>GRU 2×256 · candidate</b>", D["gru"]), ("s5_state", "transformer 256×4", D["tf"]),
+                      ("s5_w128", "transformer 128×2", D["tf128"]), ("s5_w64", "transformer 64×1", D["tf64"])], D["k0"], mcard)
+    jep = pool_table([("mlp_state", "small MLP · + team/QB state (reference)", D["mlp_state"]), ("jepa_ema_nomarket", "JEPA · no state", D["j_none"]),
+                      ("jepa_state_all", "JEPA + state · horizons 1…32", D["j_all"]), ("jepa_state_k124", "<b>JEPA + state · horizons 1, 2, 4 · candidate</b>", D["j_k124"])],
+                     D["mlp_state"], mcard)
+    return ("<h2>Four validation seasons: choosing the three candidates</h2>"
+            "<p>After the external audit (D72), every shortlisted model was refit four times, each time trained only on seasons before its validation season (2020, 2021, 2022, 2023; about 1,100 games instead of 285). "
+            "Differences are taken within each season, then averaged, because seasons differ a lot in difficulty (2022 is hard for every model, including nflfastR). Ties within one standard error go to the simpler model (D72).</p>"
+            "<h3>Simple models (one snap, no game history)</h3>" + table(head, simple, cls="cv4")
+            + "<p>Team/QB strength is the big gain (−0.021 vs hand features). Strictly pre-snap submodel features add a small, consistent −0.0014 (4/4 seasons). "
+              "The per-play network with the transformer's multitask + flip recipe is best (−0.0041, 4/4) and is the <b>simple candidate</b>.</p>"
+            "<h3>Sequence models (use earlier plays)</h3>" + table(head, seq, cls="cv4")
+            + "<p><b>Game history does help</b>: the transformer and the GRU beat the per-play network in all four seasons by about 0.004. "
+              "This reverses the 2023-only screening (where they looked tied), which is exactly why selection moved to four seasons. "
+              "The transformer and GRU tie (0.0005 apart, within one standard error), so the simpler <b>GRU is the sequence candidate</b>.</p>"
+            "<h3>JEPA (frozen self-supervised latent + tuned readout)</h3>" + table(head, jep, cls="cv4")
+            + "<p>Giving the JEPA team/QB strength helps it a lot, and short prediction horizons help a little; that version is the <b>JEPA candidate</b>. "
+              "It still trails a plain MLP on the same inputs by about 0.005: self-supervised pretraining adds nothing beyond its inputs (R38).</p>"
+            '<p class="src">Source: <code>results/eval/ladder_*_cv*.json</code>, <code>mlp_state_sub_cv*.json</code>, <code>mlp_probe_grid_3ckpts_*_cv*.json</code> (R36, R38, R39)</p>')
+
+
+def carry_section():
+    D = data()
+    rows = []
+    for lab, d in D["carry"].items():
+        if len(d) == 4:
+            rows.append([lab] + [f4(d[y]) for y in FOLDS] + [f4(st.mean(d.values()))])
+    if not rows:
+        return ""
+    return ("<h3>How much of last season should carry over? (four seasons, D74)</h3>"
+            + table(["carryover", "2020", "2021", "2022", "2023", "mean"], rows, hl=(1,))
+            + "<p>Fixed carry of ½, ⅔, ¾ and 1, and a roster-based carry (the share of last season's non-QB production still on the roster), compared with the small MLP on four validation seasons. "
+              "All are within 0.0017 of each other and the preferred value changes from season to season; full carry is best on average by 0.0009, inside one standard error. "
+              "By the rule fixed in advance, ⅔ stays. Roster continuity does not predict how much a team's strength persists (fitted weight ≈ 0).</p>"
+              '<p class="src">Source: <code>results/eval/mlp_state_carry_cv*.json</code> (R34, R35)</p>')
+
+
+def gbm_sentence():
+    D = data()["gbm"]
+    if not all(D.values()):
+        return ""
+    def m(arm):
+        return st.mean(D[y][arm]["val_log_loss"] - D[y]["base"]["val_log_loss"] for y in FOLDS)
+    return (f"<p><b>Is the loss just memorisation?</b> A gradient-boosted model that cannot single out games (at least 2,000 plays per leaf) gets at most "
+            f"{abs(m('+both')):.4f} from injury and play-call information together over four seasons (injury alone {m('+inj'):+.4f}, play calls alone {m('+px'):+.4f}), "
+            "within season-to-season noise. The information is real but weak, so it stays out of the final models (R33).</p>")
+
+
+def jepa_static_section():
+    rows = []
+    for f in sorted(glob.glob(f"{R}/jepa/ema_s*_cv2021.json")):
+        r = jl(f)
+        e = [x for x in r["epochs"] if "probe_val" in x][-1]["probe_val"]
+        name = "no state" if "state" not in f else ("+ state, horizons 1, 2, 4" if "k1-2-4" in f else "+ state, horizons 1…32")
+        stat = [v for k, v in e.items() if k.startswith("r2_static_")]
+        rows.append([name, f'{e.get("r2_home_yardline_100", 0):.3f}', f'{e.get("r2_down", 0):.3f}', f'{e.get("r2_home_score_diff", 0):.3f}',
+                     f"{min(stat):.3f}–{max(stat):.3f}" if stat else "–"])
+    if not rows:
+        return ""
+    return ("<h3>Does the JEPA take the static-rating shortcut? (2021 fold)</h3>"
+            + table(["JEPA", "field position R²", "down R²", "score R²", "team/QB ratings R²"], rows)
+            + "<p>With team/QB ratings in its input, the latent encodes those constant-within-game numbers almost perfectly, and its hold on fast-changing play state loosens "
+              "(field position 0.99 → 0.95, down 0.99 → 0.95). Short horizons recover part of it. This is the shortcut an auditor predicted: constant inputs are cheap to predict. "
+              "Win probability still improves with the ratings (R37).</p>")
