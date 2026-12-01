@@ -1332,3 +1332,40 @@ weeks is no better than the mid alone on later weeks. No fair-value edge shown.
 2026 weeks 13+ or later data.
 
 **Scope:** research only; no orders are placed and nothing here is advice.
+
+## D96 — Pre-registered holdout test of the market-making lead (2026-12-01; written before the holdout data is extracted)
+
+**Background.** R52 found, on the 49 games of exact tape we had (2026-09-15 to 10-09), that
+quoting 3¢ either side of nflfastR's Vegas WP gave a positive per-fill markout, while naive
+quoting lost. That was exploratory: 21 policy × delay combinations were tried.
+
+**Holdout.** Our Azure archive holds the same exact tape for games from 2026-10-10 to 2026-11-18.
+It has never been extracted or analysed. Those games are the holdout.
+
+**Frozen rule** (the code in `scripts/mm_sim.py` as committed with this decision):
+- Fair value: nflfastR `vegas_home_wp` for the coming snap.
+- Quotes: floor(F − 3¢) and ceil(F + 3¢), never crossing the market.
+- Posted 10 s after the previous play ended (at most 40 s before the snap); cancelled 1 s before
+  the snap.
+- One contract per order.
+- Fills as coded: the market trades through or sweeps our price.
+
+**Primary metric.** Mean per-fill markout to the mid at the start of the next quoting window, in
+cents, with a game-clustered bootstrap 95% interval.
+
+**Confirmed only if both hold:**
+- the interval's lower bound is above 0;
+- the point estimate exceeds the assumed maker fee (0.0175·p·(1−p), about 0.4¢).
+
+**Secondary, reported but not decisive:**
+- the 20 s delay;
+- the ±2¢ quotes;
+- the 60 s markout;
+- joining the touch (expected to be negative).
+
+**If it fails,** the market-making question is closed for this project.
+
+**If it passes,** it is still a simulation: real fees, queue behaviour, a live data source and
+inventory risk through each play would each need checking before any conclusion about trading.
+
+Research only; no orders are placed and nothing here is advice.

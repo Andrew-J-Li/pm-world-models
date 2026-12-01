@@ -1476,3 +1476,47 @@ the 1-minute candles: 255,952 minutes, 458 games, 2025–2026. Game-clustered bo
 
 **Reading:** the two venues are arbitraged tightly at the 1-minute scale. No cross-venue edge is
 visible in data of this resolution.
+
+## R52 — nflfastR Vegas WP against Kalshi: no taker edge; as a market-making anchor, a small positive signal (exploratory)
+
+**Taker backtest** (`results/eval/vegas_wp_edge.json`, `scripts/vegas_wp_edge.py`). 455 games,
+2025–2026. Buy when the model disagrees with the quote by more than the fee plus a margin; hold
+to settlement.
+
+| price used | log loss, model − mid | net per contract at 2¢ margin | at 5¢ | at 10¢ |
+|---|---|---|---|---|
+| last candle before the snap (stale, flatters the model) | −0.003 [−0.009, +0.003] | +3.4¢ [−1.2, +7.8] | +4.3¢ [−2.6, +11.2] | +0.7¢ |
+| first candle after the snap | +0.002 [−0.004, +0.008] | +1.1¢ [−2.5, +4.5] | +1.5¢ [−3.6, +6.1] | −0.3¢ |
+| exact tape at the snap (49 games) | +0.002 [−0.012, +0.015] | −3.4¢ [−16.8, +9.4] | +5.7¢ [−14.4, +24.0] | +1.1¢ |
+
+Nothing is significant. The positive point estimates shrink as the price gets more realistic.
+
+**Market-making simulation** (`results/eval/mm_sim*.json`, `scripts/mm_sim.py`). 49 games of
+exact tape (2026 weeks 2–5).
+- One contract per order.
+- Quotes are posted D seconds after the previous play ended and cancelled 1 s before the snap.
+- Conservative fills: we are filled only when the market trades through or sweeps our price.
+- Per-fill markout to the mid at the start of the next quoting window (after the play), in cents,
+  before fees:
+
+| policy | D = 3 s | D = 10 s | D = 20 s | fills per game (D = 10) |
+|---|---|---|---|---|
+| join the best bid and ask | −0.82 [−0.93, −0.69] | −0.75 [−0.92, −0.59] | −0.75 [−0.97, −0.53] | 39 |
+| quote model fair ± 1¢ | −0.14 [−0.41, +0.11] | +0.06 [−0.34, +0.43] | +0.01 [−0.64, +0.58] | 17 |
+| quote model fair ± 2¢ | +0.04 [−0.30, +0.37] | +0.32 [−0.20, +0.80] | +0.23 [−0.53, +0.89] | 13 |
+| quote model fair ± 3¢ | +0.30 [−0.02, +0.67] | **+0.74 [+0.17, +1.26]** | +0.69 [−0.05, +1.47] | 9 |
+| join the touch only on the side the model agrees with | +0.10 [−0.31, +0.55] | +0.56 [−0.11, +1.23] | +0.30 [−0.63, +1.15] | 8 |
+
+- **Naive market making loses about 0.8¢ per fill.** Being picked off costs more than the 1¢
+  spread pays.
+- **Anchoring quotes on nflfastR's Vegas WP removes that loss.** Quotes 3¢ from the model's fair
+  value show +0.7¢ per fill when posted 10–20 s after the previous play. The effect grows with
+  the distance from fair and does not depend on a 3-second information advantage.
+- **Mechanism consistent with the data:** when the price is pushed 3¢ or more from the model's
+  value, it tends to come back about 1¢ within a minute.
+- **Why this is only a lead:**
+  - 49 games; seven policies × three delays were tried.
+  - Settlement P&L is too noisy to confirm it (±10¢).
+  - An assumed maker fee of 0.0175·p·(1−p) (≈0.4¢ at even odds) would remove about half.
+  - Fills assume we know the game state 10–20 s after each play, and each fill then holds a
+    position through the next play.
