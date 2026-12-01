@@ -1115,3 +1115,20 @@ JEPA 0.5283, nflfastR Vegas 0.5534. Every CI includes 0 (wide; early-season, ups
 - That is not evidence of parity or of an edge: 177 games is small, and the point estimate is
   still +0.008–0.010 behind.
 - nflfastR's Vegas-anchored WP ties the markets, as before.
+
+### R41 note (masks)
+
+Each market comparison uses only plays where that market had a fresh price, so the masks differ
+and so do the GRU scores:
+- full 2026 (R40): 28,803 plays, GRU 0.4779;
+- Kalshi-candle mask: 28,614 plays, GRU 0.4785 (Δ +0.010);
+- Polymarket mask: 28,163 plays, GRU 0.4763 (Δ +0.008).
+
+Compare Δs only within a mask.
+
+### Note on nflfastR as out of sample
+
+nflfastR's `wp_model` and `wp_model_spread` ship as serialized XGBoost objects in
+`fastrmodels` (CRAN releases 2025-05-15 and 2026-02-07). Their documented build code is the
+Open Source Football post of 2020-09-28, so they were trained before our 2024–26 evaluation
+seasons. We have not verified that the 2025/2026 releases contain byte-identical objects.

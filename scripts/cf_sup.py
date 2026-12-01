@@ -41,6 +41,7 @@ CALLS = {
     "run off right tackle, under center": ("run", "tackle", "right", "<none>", 0),
     "pass deep (shotgun)": ("pass", "<none>", "middle", "deep", 1),
 }
+CUR_TAG = [""]
 RUN, PASS = "run up the middle (guard), under center", "short pass middle (shotgun)"  # R17 goal-line pair
 
 
@@ -136,12 +137,15 @@ def goal_line(m, cfg, seasons=(2024, 2025)):
             pos, home, ptype, td, tdteam, inter, fum = key[k]
             s = 1 if pos == home else -1
             wo = lambda r: r["q_win"][gi, ti].item() if s == 1 else 1 - r["q_win"][gi, ti].item()
-            rows.append(dict(g=gids[gi], dwp=wo(rr) - wo(rp), dtd=rr["q_evt"][gi, ti, 1].item() - rp["q_evt"][gi, ti, 1].item(),
+            rows.append(dict(g=gids[gi], pid=int(pids[gi][ti]), dwp=wo(rr) - wo(rp), dtd=rr["q_evt"][gi, ti, 1].item() - rp["q_evt"][gi, ti, 1].item(),
                              dto=rr["q_evt"][gi, ti, 0].item() - rp["q_evt"][gi, ti, 0].item(),
                              ptd_run=rr["q_evt"][gi, ti, 1].item(), ptd_pass=rp["q_evt"][gi, ti, 1].item(),
                              call=ptype, ptd_actual=ra["q_evt"][gi, ti, 1].item(), td=int(td == 1 and tdteam == pos),
                              to=int((inter or 0) == 1 or (fum or 0) == 1)))
     df = {k: np.array([r[k] for r in rows]) for k in rows[0]}
+    # D79 amendment: per-snap rows, so the pooled result can be stratified by pre-snap pass propensity afterwards
+    pl.DataFrame({k: v for k, v in df.items()}).rename({"g": "game_id", "pid": "play_id"}).write_parquet(
+        f"{ROOT}/results/analysis/cf_snaps_{CUR_TAG[0]}.parquet")
     out = {"n_plays": len(rows), "n_games": int(len(np.unique(df["g"])))}
     for k, lab in (("dwp", "dWP_run_minus_pass"), ("dtd", "dPTD_run_minus_pass"), ("dto", "dPTO_run_minus_pass")):
         out[f"mean_{lab}"] = float(df[k].mean())
@@ -181,6 +185,7 @@ def lynch(m, cfg):
 def main():
     os.makedirs(f"{ROOT}/results/analysis", exist_ok=True)
     for tag in os.environ["TAGS"].split(","):
+        CUR_TAG[0] = tag
         m, cfg = load_model(tag)
         rep = {"tag": tag, "validation": validate(m, cfg)}
         print("CFS VALIDATION", tag, json.dumps(rep["validation"]), flush=True)

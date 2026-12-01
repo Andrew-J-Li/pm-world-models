@@ -249,14 +249,107 @@ def fit_player_start(games, starts, fit_seasons=range(2003, 2020)):
     return start, summ
 
 
+def _elo_games(games):
+    g = games.filter(pl.col("home_score").is_not_null()).sort(["gameday", "game_id"])
+    return [(int(r["season"]), r["home_team"], r["away_team"], float(r["home_score"] - r["away_score"]),
+             r.get("location") == "Neutral") for r in g.iter_rows(named=True)]
+
+
+def _elo_run_loss(G, start, fit_seasons, objective):
+    """Run the same Elo recursion as elo_table with a season-start rule; return the mean loss of the pre-game
+    prediction on games in fit_seasons. logloss: Elo win probability vs result (ties = 0.5);
+    mse: predicted margin (Elo gap + home field) / 25 vs actual margin."""
+    elo, last, tot, n = {}, {}, 0.0, 0
+    stop = max(fit_seasons)
+    for season, h, a, mov, neutral in G:
+        if season > stop:
+            break
+        for t in (h, a):
+            if t not in elo:
+                elo[t] = 1500.0
+            if last.get(t) is not None and last[t] != season:
+                elo[t] = start(t, season, elo[t])
+            last[t] = season
+        eh, ea = elo[h], elo[a]
+        hfa = 0.0 if neutral else 48.0
+        exp_h = 1 / (1 + 10 ** (-(eh + hfa - ea) / 400))
+        if season in fit_seasons:
+            if objective == "logloss":
+                y = 1.0 if mov > 0 else 0.0 if mov < 0 else 0.5
+                p = min(max(exp_h, 1e-6), 1 - 1e-6)
+                tot -= y * math.log(p) + (1 - y) * math.log(1 - p)
+            else:
+                tot += ((eh + hfa - ea) / 25 - mov) ** 2
+            n += 1
+        res = 1.0 if mov > 0 else 0.0 if mov < 0 else 0.5
+        wdiff = (eh + hfa - ea) if mov > 0 else (ea - eh - hfa)
+        mult = math.log(abs(mov) + 1) * 2.2 / (wdiff * 0.001 + 2.2) if mov != 0 else 1.0
+        d = 20 * mult * (res - exp_h)
+        elo[h] += d
+        elo[a] -= d
+    return tot / max(n, 1)
+
+
+def fit_player_start_direct(games, starts, fit_seasons=range(2003, 2020), objective="logloss", loso=True):
+    """D83 (amended, primary): choose (a, b_qb, b_rush, b_rec) of the season-start rule
+    elo = 1500 + a*(elo_prev - 1500) + b . roster  by minimising the downstream loss of Elo's own pre-game prediction on
+    every game of fit_seasons (Nelder-Mead through the full Elo recursion). Also fits the Elo-only rule (b = 0).
+    Leave-one-season-out within fit_seasons compares Elo-only vs Elo + roster out of sample."""
+    from scipy.optimize import minimize
+    G = _elo_games(games)
+    R = ["qb_val", "rush_val", "rec_val"]
+    fit_rows = starts.filter(pl.col("season").is_in(list(fit_seasons)))
+    sd = {c: float(fit_rows[c].std() or 1.0) for c in R}   # b is in Elo points per SD of each roster term
+    sv = {(r["team"], int(r["season"])): {c: r[c] / sd[c] for c in R} for r in starts.iter_rows(named=True)}
+
+    def rule(th):
+        def start(t, season, prev):
+            r = sv.get((t, season))
+            return 1500 + th[0] * (prev - 1500) + (sum(th[1 + i] * r[c] for i, c in enumerate(R)) if r and len(th) > 1 else 0.0)
+        return start
+
+    def fit(seasons, k):
+        x0 = np.array([2 / 3] + [0.0] * (k - 1))
+        simplex = np.vstack([x0] + [x0 + np.eye(k)[i] * (0.2 if i == 0 else 20.0) for i in range(k)])
+        res = minimize(lambda th: _elo_run_loss(G, rule(th), set(seasons), objective), x0, method="Nelder-Mead",
+                       options={"xatol": 1e-3, "fatol": 1e-7, "maxiter": 800, "initial_simplex": simplex})
+        return res.x, float(res.fun)
+    fs = list(fit_seasons)
+    th_full, l_full = fit(fs, 4)
+    th_elo, l_elo = fit(fs, 1)
+    summ = {"objective": objective, "a": float(th_full[0]), **{f"b_{c}_elo_per_sd": float(v) for c, v in zip(R, th_full[1:])},
+            "roster_sd": sd,
+            "fit_loss": l_full, "a_elo_only": float(th_elo[0]), "fit_loss_elo_only": l_elo,
+            "fit_loss_carry_2_3": _elo_run_loss(G, rule([2 / 3]), set(fs), objective)}
+    if loso:
+        lo = {"elo_only": 0.0, "elo_plus_roster": 0.0, "carry_2_3": 0.0}
+        for s_ in fs:
+            rest = [x for x in fs if x != s_]
+            for name, k in (("elo_only", 1), ("elo_plus_roster", 4)):
+                th, _ = fit(rest, k)
+                lo[name] += _elo_run_loss(G, rule(th), {s_}, objective) / len(fs)
+            lo["carry_2_3"] += _elo_run_loss(G, rule([2 / 3]), {s_}, objective) / len(fs)
+        summ["loso_mean_loss"] = lo
+    return rule(th_full), summ
+
+
 def build(seasons=range(1999, 2027), base=None, out_dir=None, carry=SEASON_SHRINK, qb_reset=False):
     t, q, games = game_stats(list(seasons), base)
     start = None
     if carry == "players":  # D83: Elo carry estimated from the season-start roster's player ratings
         from . import players as PL
         _, _, starts = PL.build(list(seasons), base)
-        start, summ = fit_player_start(games, starts)
-        print("PLAYER_CARRY", summ, flush=True)
+        _, summ = fit_player_start(games, starts)
+        print("PLAYER_CARRY end-Elo regression (diagnostic)", summ, flush=True)
+        _, summ_mse = fit_player_start_direct(games, starts, objective="mse")
+        print("PLAYER_CARRY direct margin-MSE fit (secondary)", summ_mse, flush=True)
+        start, summ_ll = fit_player_start_direct(games, starts, objective="logloss")
+        print("PLAYER_CARRY direct log-loss fit (primary, used)", summ_ll, flush=True)
+        if out_dir is None:
+            os.makedirs("/content/work/results/eval", exist_ok=True)
+            import json as _j
+            _j.dump({"end_elo_regression": summ, "direct_mse": summ_mse, "direct_logloss": summ_ll},
+                    open("/content/work/results/eval/player_carry_fit.json", "w"), indent=1)
         carry = SEASON_SHRINK  # the team EWM rates keep the 2/3 carry; only Elo uses the fitted start
     if carry == "roster":  # D74
         carry, summ = fit_roster_carry(games, roster_continuity(base))

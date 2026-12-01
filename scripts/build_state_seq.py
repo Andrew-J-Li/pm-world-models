@@ -138,10 +138,13 @@ def main():
             st = st.with_columns([(pl.col(c).fill_null(0) if ok else pl.lit(0)).cast(pl.Float64).alias(c) for c in text_feats]
                                  + [pl.col("d_qb_changed").fill_null(0).cast(pl.Float64), pl.lit(1.0 if ok else 0.0).alias("inj_avail")])
         if PLAYERS:
+            pc = PL.TEAM_FEATS + ["roster_avail", "report_avail"]
             for side in ("home", "away"):
-                st = st.join(ptab.rename({c: f"{side}_pl_{c}" for c in PL.TEAM_FEATS}).rename({"team": f"{side}_team"}),
+                st = st.join(ptab.select(["game_id", "team"] + pc).rename({c: f"{side}_pl_{c}" for c in pc}).rename({"team": f"{side}_team"}),
                              on=["game_id", f"{side}_team"], how="left")
-            st = st.with_columns([(pl.col(f"home_pl_{c}").fill_null(0) - pl.col(f"away_pl_{c}").fill_null(0)).alias(f"d_{c}") for c in PL.TEAM_FEATS])
+            st = st.with_columns([(pl.col(f"home_pl_{c}").fill_null(0) - pl.col(f"away_pl_{c}").fill_null(0)).alias(f"d_{c}") for c in PL.TEAM_FEATS]
+                                 + [(pl.col("home_pl_roster_avail").fill_null(0) * pl.col("away_pl_roster_avail").fill_null(0)).alias("pl_roster_avail"),
+                                    pl.col("home_pl_report_avail").fill_null(0).alias("pl_report_avail")])
         if SUB_FILE:
             st = st.join(subdf, on=["game_id", "play_id"], how="left").with_columns(
                 [pl.col(c).fill_null(0.0) for c in SUB_P + SUB_D + ["sub_avail"]])
@@ -160,6 +163,8 @@ def main():
     if PLAYERS:
         for c in PL.FEATURES:
             mu[c] = 0.0
+        for c in ("pl_roster_avail", "pl_report_avail"):  # binary flags: keep raw
+            sd[c] = 1.0
     if SUB_FILE:
         for c in SUB_D:
             mu[c] = 0.0

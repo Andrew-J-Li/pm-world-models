@@ -945,3 +945,50 @@ replacing the fixed ⅔ carry for Elo only (the team rates keep ⅔).
   - `_qbgplsub{Y}` (player ratings + submodels)
 - Reported as mean Δ ± SD and folds won. An input joins the final recipe only if it helps across
   folds, and any such change needs a new pre-registered test.
+
+## D84 — Pre-results amendments to D79–D83 after external review (2026-12-01)
+
+**D83 (Elo start).**
+- The primary fit is now direct.
+- (a, b_QB, b_rush, b_rec) minimise the log loss of Elo's own pre-game win probability on every
+  2003–2019 game, through the full K = 20 recursion with the candidate season-start rule.
+  Nelder-Mead; roster terms in Elo points per SD.
+- Secondary fit: point-margin MSE, with margin = (Elo gap + home field) / 25.
+- The end-of-season-Elo regression is kept only as a diagnostic: its target is damped by the
+  17-game reset run, so its scale is wrong for this job.
+- Leave-one-season-out loss is reported for Elo-only, Elo + roster and fixed ⅔ carry.
+  Output: `results/eval/player_carry_fit.json`.
+- Synthetic recovery test (planted QB effect): b_QB ≈ 55 Elo/SD recovered, other roster terms
+  near 0. Held-out log loss 0.6743 (Elo + roster) vs 0.6834 (Elo only) vs 0.6872 (⅔).
+- Bug caught by that test: scipy's default Nelder-Mead start step for a zero coefficient
+  (0.00025) left the b's at ~0. Fixed with an explicit, properly scaled initial simplex.
+
+**D81 (player ratings), coverage.**
+- Weekly ACT rosters start in 2002 and injury reports in 2009. Before those dates, "nobody
+  missing" would otherwise be indistinguishable from "no data".
+- Two symmetric flags added: `pl_roster_avail` and `pl_report_avail`.
+- Availability uses only pre-kickoff information: weekly roster status and the week's
+  Out/Doubtful designations, never snap counts.
+- A player's rating is frozen while he is absent: it updates only on games he plays, so missing
+  weeks never decay or zero it.
+- The status values in `rosters_weekly` are logged (`ROSTER_STATUS`) to check that ACT means
+  what is assumed.
+
+**D79 (counterfactuals), stratification.**
+- Every goal-line snap's run − pass ΔWP is saved (`cf_snaps_<model>.parquet`).
+- Reported overall and in the mixed-call band 0.25 ≤ P(pass) ≤ 0.75, with clock-forced snaps
+  (P(pass) > 0.75 or < 0.25) separately.
+- P(pass) comes from the strict pre-snap pass submodel (D73/R31), main fold trained 1999–2022,
+  so 2024–25 is out of sample.
+- Game-bootstrap CIs (`scripts/cf_strata.py`). The mixed band is the headline.
+
+**D80 (consistency loss), home-field advantage: no change needed.**
+- The flip flag already plays the role of the proposed signed home indicator.
+- flip(x) is the same physical game with the "home" slot holding the real away team, the label
+  becomes 1 − y, and flag = 1 tells the model the slots are swapped.
+- The Bayes-optimal predictor therefore satisfies ℓ(flip x, flag 1) = −ℓ(x, flag 0) exactly,
+  home-field advantage included, so the penalty does not push home-field advantage to 0.
+- `flip_all` toggles the flag (`flip = 1 − previous`), so the check holds for already-flipped
+  batch rows too.
+- Empirical check: the flag embedding should keep a non-zero home edge under E. The val
+  home-win rate vs the mean prediction will be reported for A, E and G.

@@ -41,7 +41,7 @@ foreach ($pm in @(@("yards", "_qbgply"), @("epa", "_qbgpe"))) {
 }
 colab restart-kernel -s $SESS 2>&1 | Out-Null
 Write-Output "=== roster-quality Elo start (D83)"
-colab exec -s $SESS -f scriptsuild_state_seq.py --timeout 0 @E0 --env "QB_GATE=1" --env "CARRY=players" --env "XSTATE_TAG=_qbgplc" 2>&1 | Select-String "XSTATE|PLAYER_CARRY|Error|Traceback"
+colab exec -s $SESS -f scripts\build_state_seq.py --timeout 0 @E0 --env "QB_GATE=1" --env "CARRY=players" --env "XSTATE_TAG=_qbgplc" 2>&1 | Select-String "XSTATE|PLAYER_CARRY|Error|Traceback"
 $base = "--multitask --flip --no_vegas --val_only --cosine --patience 8 --tag_suffix _cos --state --state_set all"
 $archs = @("--arch window --window 0", "--arch gru")
 $i = 0
@@ -65,4 +65,12 @@ foreach ($y in 2020, 2021, 2022, 2023) {
   colab download -s $SESS "/content/work/results/eval/subfeatures_cv$y.json" "results\eval\subfeatures_cv$y.json" | Out-Null
   $i += 1
 }
+colab restart-kernel -s $SESS 2>&1 | Out-Null
+Write-Output "=== D79 strata: main-fold pass submodel, then run - pass by propensity"
+colab upload -s $SESS "scripts\cf_strata.py" "/content/cf_strata.py" | Out-Null
+colab exec -s $SESS -f scripts\subfeatures.py --timeout 0 @E --env "XTAG=_qbg" 2>&1 | Select-String "SUB |SUB_DONE|Error|Traceback"
+colab exec -s $SESS -f scripts\cf_strata.py --timeout 0 @E 2>&1 | Select-String "STRATA|Error|Traceback"
+colab download -s $SESS "/content/work/results/analysis/cf_strata.json" "results\analysis\cf_strata.json" | Out-Null
+colab download -s $SESS "/content/work/results/eval/subfeatures_main.json" "results\eval\subfeatures_main.json" | Out-Null
+colab download -s $SESS "/content/work/results/eval/player_carry_fit.json" "results\eval\player_carry_fit.json" | Out-Null
 Write-Output "PS_CHAIN_DONE"

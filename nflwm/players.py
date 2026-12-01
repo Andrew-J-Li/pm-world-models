@@ -35,7 +35,9 @@ K_RUSH, K_TGT, K_PASS = 60.0, 50.0, 150.0
 STATS = ("rn", "ry", "rsr", "tn", "ty", "tsr", "pn", "py", "psr")
 FRANCHISE = {"STL": "LA", "LAR": "LA", "SD": "LAC", "OAK": "LV", "JAC": "JAX", "WSH": "WAS"}
 TEAM_FEATS = ["rush_val", "rush_sr_val", "rec_val", "rec_sr_val", "rush_missing", "rec_missing"]
-FEATURES = [f"d_{c}" for c in TEAM_FEATS]
+FEATURES = [f"d_{c}" for c in TEAM_FEATS] + ["pl_roster_avail", "pl_report_avail"]  # D81 amendment: coverage flags
+# pl_roster_avail: both teams' weekly ACT rosters exist (2002+); pl_report_avail: the week's injury report exists (2009+).
+# Symmetric (unchanged by the flip). They let the model separate "no player missing" from "no data on who is missing".
 
 
 def _success():
@@ -74,6 +76,7 @@ def _avail_tables(base=None):
     rp = os.path.join(d, "rosters_weekly.parquet")
     if os.path.exists(rp):
         r = pl.read_parquet(rp, columns=["season", "week", "team", "gsis_id", "status"]).drop_nulls(["gsis_id", "team"])
+        print("ROSTER_STATUS", dict(r.group_by("status").len().sort("len", descending=True).head(8).iter_rows()), flush=True)
         r = r.filter(pl.col("status") == "ACT")
         for (s, w, t), g in r.group_by(["season", "week", "team"]):
             act[(int(s), int(w), FRANCHISE.get(t, t))] = set(g["gsis_id"].to_list())
@@ -84,7 +87,7 @@ def _avail_tables(base=None):
         i = i.filter(pl.col("report_status").is_in(["Out", "Doubtful"]))
         for (s, w, t), g in i.group_by(["season", "week", "team"]):
             out[(int(s), int(w), FRANCHISE.get(t, t))] = set(g["gsis_id"].to_list())
-    return act, out
+    return act, out, {k[0] for k in out}
 
 
 def build(seasons=range(1999, 2027), base=None, prior_seasons=2022, metric="yards"):
@@ -93,7 +96,7 @@ def build(seasons=range(1999, 2027), base=None, prior_seasons=2022, metric="yard
     pr = {"ypc": float(tr["ry"].sum() / tr["rn"].sum()), "rsr": float(tr["rsr"].sum() / tr["rn"].sum()),
           "ypt": float(tr["ty"].sum() / tr["tn"].sum()), "tsr": float(tr["tsr"].sum() / tr["tn"].sum()),
           "ypd": float(tr["py"].sum() / tr["pn"].sum())}
-    act, out = _avail_tables(base)
+    act, out, report_seasons = _avail_tables(base)
     games = pg.select("game_id", "season", "week", "game_date", "posteam").unique().sort(["game_date", "game_id"])
     by_game = {k[0]: g for k, g in pg.group_by(["game_id"])}
     st, last_team = {}, {}            # pid -> state dict; pid -> most recent team
@@ -123,7 +126,7 @@ def build(seasons=range(1999, 2027), base=None, prior_seasons=2022, metric="yard
                 q = max(qbs, key=lambda p: st[p]["pn"]) if qbs else None
                 sv["qb_val"] = ((st[q]["py"] + K_PASS * pr["ypd"]) / (st[q]["pn"] + K_PASS) - pr["ypd"]) if q else 0.0
                 starts.append(sv)
-            r = {"game_id": gid, "team": t}
+            r = {"game_id": gid, "team": t, "roster_avail": 1.0 if a else 0.0, "report_avail": 1.0 if season in report_seasons else 0.0}
             for kind, n, y, sr, K, mu_y, mu_sr in (("rush", "rn", "ry", "rsr", K_RUSH, pr["ypc"], pr["rsr"]),
                                                     ("rec", "tn", "ty", "tsr", K_TGT, pr["ypt"], pr["tsr"])):
                 use_all = sum(st[p][n] for p in pool if p in st)

@@ -248,8 +248,10 @@ def goal_line(model, wp, vocab, seasons=(2024, 2025), n=64):
             wr = wp_dist(model, wp, zz, K1, run_c[None], run_p[None], n).mean().item()
             wpass = wp_dist(model, wp, zz, K1, pas_c[None], pas_p[None], n).mean().item()
             dlt = (wr - wpass) * (1 if home_off else -1)   # offense perspective
-            rows.append((gids[gi], dlt))
+            rows.append((gids[gi], dlt, int(pids[gi][ti])))
     g = np.array([r[0] for r in rows]); x = np.array([r[1] for r in rows])
+    os.makedirs(f"{ROOT}/results/analysis", exist_ok=True)  # D79 amendment: per-snap rows for stratification
+    pl.DataFrame({"game_id": g, "play_id": [r[2] for r in rows], "dwp": x}).write_parquet(f"{ROOT}/results/analysis/cf_snaps_{CKPT}.parquet")
     ug = np.unique(g); rng = np.random.default_rng(0)
     bs = []
     for _ in range(1000):
