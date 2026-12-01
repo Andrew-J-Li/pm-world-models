@@ -24,6 +24,8 @@ COMMON = ["--account-name", ACCT, "--container-name", "tape", "--subscription", 
           "--auth-mode", "login"]
 MON = {"SEP": 9, "OCT": 10, "NOV": 11}
 WINDOW = (dt.date(2026, 9, 15), dt.date(2026, 10, 9))
+if os.environ.get("KALSHI_FROM"):  # D96 holdout: e.g. KALSHI_FROM=2026-10-10 KALSHI_TO=2026-11-18
+    WINDOW = (dt.date.fromisoformat(os.environ["KALSHI_FROM"]), dt.date.fromisoformat(os.environ["KALSHI_TO"]))
 
 
 def in_window(ticker):
@@ -43,7 +45,11 @@ def main(scratch, out):
     r = az("list", "--prefix", "nfl/orderbook/category=moneyline/", "--num-results", "*",
            "--query", "[].name", "-o", "tsv")
     names = [n for n in r.stdout.split() if n.endswith(".jsonl.gz")]
-    names = [n for n in names if "dt=2026-11" not in n]  # Nov 17-18: no in-window games
+    if os.environ.get("KALSHI_FROM"):  # only hour files from the day before the first game on (in-game quotes are what we use)
+        lo = (WINDOW[0] - dt.timedelta(days=1)).isoformat()
+        names = [n for n in names if (re.search(r"dt=(\d{4}-\d\d-\d\d)", n) or [None, "0"])[1] >= lo]
+    else:
+        names = [n for n in names if "dt=2026-11" not in n]  # Nov 17-18: no in-window games
     print(len(names), "hour files", flush=True)
     rows = []
     for i, n in enumerate(sorted(names)):

@@ -1369,3 +1369,22 @@ cents, with a game-clustered bootstrap 95% interval.
 inventory risk through each play would each need checking before any conclusion about trading.
 
 Research only; no orders are placed and nothing here is advice.
+
+**D96 amendment (written before the substitute test is run).**
+- The planned holdout does not exist. The archive's exact quotes end on 2026-10-09; the later
+  games have only pregame quotes from that day. So the frozen market-making rule cannot be
+  re-run on fresh tape.
+- **Substitute test:** the *mechanism* behind R52, on games that were not in the tape sample.
+  - Data: 1-minute candles for 2025 and 2026, excluding the 49 tape games.
+  - Clean-timing rule: for each snap, take a candle that closed at least 10 s after the previous
+    play ended and at least 1 s before the snap. Snaps without such a candle are skipped.
+  - Gap = nflfastR Vegas WP − Kalshi mid at that candle.
+  - **Primary metric:** on snaps with |gap| ≥ 3¢, the mean move of the Kalshi mid toward the
+    model over the next minute, with a game-clustered bootstrap.
+  - **Confirmed** if the interval's lower bound is above 0.
+  - Secondary: |gap| ≥ 2¢, a 3-minute horizon, and the unconditional slope of the 1-minute move
+    on the gap.
+- **Limits:**
+  - This tests whether the price comes back toward the model. It does not test passive fills.
+  - A pass keeps the market-making lead alive.
+  - It could only be confirmed on new exact tape, which would have to be captured going forward.
