@@ -1171,3 +1171,45 @@ bid/ask tape score the same: 0.5489 vs 0.5489, candle − tape Δ [−0.0010, +0
   they are stale, never ahead.
 - The early-weeks result where models beat the Kalshi mid is a property of that sample
   (early-season, upset-heavy), not of timestamp quality.
+
+## R43 — Counterfactuals on the final models (D79; pass-propensity strata pending)
+
+Files: `results/analysis/cf_sup_v2_s{0,1,2}_mt_flip_novegas_state_qbg_{gru,win0}_cos_call.json`
+(supervised call heads) and `cf_ema_s{0,1,2}_act_noplay_k1-2-4_noteam_mdn8_novegas_state_qbg_lam1.0_m0.996_all.json`
+(call-conditioned JEPA). No market inputs, no identity (the call carries no player).
+
+**Do the models use the call? (2023)**
+- Supervised: touchdown log loss on the play is 38–63% lower with the true call than a shuffled
+  one; turnover log loss 19–22% lower.
+- The final-win head barely uses the call: 0.4658–0.4660 with the true call vs 0.4661–0.4663
+  shuffled.
+- JEPA: next-state error is 29 / 52 / 52% lower; corr(predicted, actual next WP) 0.93 / 0.98 / 0.98.
+
+**Goal line, 2024–25 (1,099 snaps, 432 games):** run (middle, under center) − short pass (middle,
+shotgun), offense perspective, ΔWP in pts.
+
+| model | seed 0 | seed 1 | seed 2 |
+|---|---|---|---|
+| GRU | 0.00 [−0.38, +0.38] | +0.52 [+0.44, +0.60] | +0.43 [+0.34, +0.52] |
+| per-play network | +0.66 [+0.51, +0.81] | +0.75 [+0.60, +0.88] | −0.06 [−0.32, +0.22] |
+| JEPA | −0.01 [−1.11, +1.00] | −0.02 [−0.20, +0.17] | −0.65 [−1.24, −0.08] |
+
+- ΔP(turnover), run − pass: −1.4 to −3.0 pts in all six supervised runs.
+- ΔP(TD), run − pass: −24 to +6 pts; the sign varies by run.
+- Calibration (supervised, 2024–25 goal-line snaps): actual TD rate 52.0% on runs (n = 765) vs
+  49.7% on passes (n = 334). The models give *passes* the higher P(TD). Runs are called in easier
+  spots, which is confounding the models cannot see.
+
+**Lynch (Super Bowl XLIX; 2014 is a training season, case study only):**
+- P(turnover): 0.5–1.2% on a run up the middle vs 1.5–2.8% on the pass thrown, lower in every
+  supervised run.
+- ΔWP for a run up the middle under center: −25.7 to +13.3 pts across the 9 runs. The sign is not
+  stable.
+
+**Verdict:**
+- Robust across all 9 runs: at the goal line the run − pass swing in win probability is under
+  1 point, so there is no large edge either way (as R17).
+- Robust in every supervised run: runs carry less turnover risk.
+- Not robust: touchdown odds by call, and any ΔWP for the Lynch play.
+- The final models do not settle the Lynch call. Pass-propensity strata (D84) follow in the D81
+  chain.

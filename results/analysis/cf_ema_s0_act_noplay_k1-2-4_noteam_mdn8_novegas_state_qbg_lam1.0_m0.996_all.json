@@ -1,0 +1,118 @@
+{
+ "ckpt": "ema_s0_act_noplay_k1-2-4_noteam_mdn8_novegas_state_qbg_lam1.0_m0.996",
+ "probe": {
+  "probe_val_ll": 0.4757233262062073,
+  "wd": 1e-05
+ },
+ "validation": {
+  "pred_mse_true_action": 0.0006685511325486004,
+  "pred_mse_shuffled_action": 0.0009435124229639769,
+  "action_mse_reduction_pct": 29.14230728149414,
+  "corr_wp_pred_vs_actual_next": 0.9312020487144314,
+  "logloss_wp_of_predicted_next": 0.5171076059341431,
+  "logloss_wp_of_actual_next": 0.4745960235595703,
+  "n_tokens": 47936
+ },
+ "goal_line": {
+  "n_plays": 1099,
+  "n_games": 432,
+  "mean_dWP_run_minus_pass": -5.073273881551241e-05,
+  "ci95": [
+   -0.01112884146092881,
+   0.010046498483622832
+  ],
+  "share_run_better": 0.49499545040946313
+ },
+ "lynch": {
+  "play": "(:26) (Shotgun) 3-R.Wilson pass short right intended for 83-R.Lockette INTERCEPTED by 21-M.Butler at NE -1. 21-M.Butler to NE 2 for 3 yards (83-R.Lockette). PENALTY on NE, Unsportsmanlike Conduct, 1 yard, enforced at NE 2.",
+  "lynch_id": "00-0025399",
+  "lynch_in_vocab": true,
+  "pre_snap_wp_SEA": 0.5459893345832825,
+  "counterfactuals": {
+   "actual: Wilson short pass right (shotgun)": {
+    "wp_k1": 0.5369012355804443,
+    "wp_k1_p05_p95": [
+     2.849447344743794e-09,
+     0.9999992251396179
+    ],
+    "wp_k2": 0.5090243220329285,
+    "wp_k2_p05_p95": [
+     0.0008217539871111512,
+     0.9998583197593689
+    ],
+    "delta_vs_actual_k1": 0.0,
+    "delta_vs_actual_k2": 0.0
+   },
+   "short pass middle (shotgun)": {
+    "wp_k1": 0.6073757410049438,
+    "wp_k1_p05_p95": [
+     2.0336310626589693e-06,
+     0.999995768070221
+    ],
+    "wp_k2": 0.5645390748977661,
+    "wp_k2_p05_p95": [
+     7.497919432353228e-05,
+     0.9999980926513672
+    ],
+    "delta_vs_actual_k1": 0.07047450542449951,
+    "delta_vs_actual_k2": 0.055514752864837646
+   },
+   "run up the middle (guard), under center": {
+    "wp_k1": 0.28031837940216064,
+    "wp_k1_p05_p95": [
+     2.292525280722657e-08,
+     0.9999963045120239
+    ],
+    "wp_k2": 0.3501964211463928,
+    "wp_k2_p05_p95": [
+     1.8965131687309622e-08,
+     0.9999963641166687
+    ],
+    "delta_vs_actual_k1": -0.2565828561782837,
+    "delta_vs_actual_k2": -0.15882790088653564
+   },
+   "run up the middle (guard), shotgun": {
+    "wp_k1": 0.4465915560722351,
+    "wp_k1_p05_p95": [
+     1.4767081779609725e-07,
+     0.9999966025352478
+    ],
+    "wp_k2": 0.29825782775878906,
+    "wp_k2_p05_p95": [
+     6.666641274932772e-05,
+     0.9976767897605896
+    ],
+    "delta_vs_actual_k1": -0.09030967950820923,
+    "delta_vs_actual_k2": -0.2107664942741394
+   },
+   "run off right tackle, under center": {
+    "wp_k1": 0.4750193953514099,
+    "wp_k1_p05_p95": [
+     1.8762413844797265e-09,
+     0.9999929666519165
+    ],
+    "wp_k2": 0.43802696466445923,
+    "wp_k2_p05_p95": [
+     3.457664377037872e-08,
+     0.9999994039535522
+    ],
+    "delta_vs_actual_k1": -0.061881840229034424,
+    "delta_vs_actual_k2": -0.07099735736846924
+   },
+   "pass deep (shotgun)": {
+    "wp_k1": 0.5051430463790894,
+    "wp_k1_p05_p95": [
+     0.00014135520905256271,
+     0.9999998807907104
+    ],
+    "wp_k2": 0.6097904443740845,
+    "wp_k2_p05_p95": [
+     2.458501057844842e-06,
+     1.0
+    ],
+    "delta_vs_actual_k1": -0.03175818920135498,
+    "delta_vs_actual_k2": 0.100766122341156
+   }
+  }
+ }
+}
