@@ -403,7 +403,7 @@ def main():
  <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes, play-call anticipation, and counterfactuals: run vs pass at the goal line and the Super Bowl XLIX call.</div></a>
  <a href="markets.html"><div class="t">Markets</div><div class="d">Kalshi and Polymarket as win-probability models, how fast they reprice a touchdown, what a trade costs, and the backtest.</div></a>
  <a href="audit.html"><div class="t">Audit trail</div><div class="d">The decisions that shaped the results, both external audits, and every correction.</div></a>
- <a href="models.html"><div class="t">Models</div><div class="d">One card per model behind every number: architecture, inputs, training, results.</div></a>
+ <a href="models.html"><div class="t">Models</div><div class="d">The final settings of our best models, then one card per model behind every number: architecture, inputs, training, results.</div></a>
  <a href="limits.html"><div class="t">Limits</div><div class="d">Assumptions, known shortfalls, next experiments, and how to reproduce.</div></a>
 </div>"""
     page("index.html", body)
@@ -1073,6 +1073,7 @@ def main():
     mcards = SM.build({"tests": tests, "c2": c2, "base": base, "g1": g1x["ckpts"] if g1x else None, "sups": sups})
     body = head("Model cards", "Every model behind a number on this site",
                 "One card per model, named as it appears in the results. Each card lists its architecture, configuration, inputs, training data, code and every result it produced.")
+    body += __import__("site_recipe").recipe_section(mcard)
     body += SM.render(mcards, head, src)
     page("models.html", body)
 

@@ -19,6 +19,13 @@ $ck = Join-Path $Scratch "ckf.py"
 "import os; n=len(os.listdir('/content/work/data/nflverse/pbp')) if os.path.exists('/content/work/data/nflverse/pbp') else 0; print('PBP_FILES', n)" | Out-File -Encoding ascii $ck
 $pc = colab exec -s $SESS -f $ck 2>&1 | Out-String; Write-Output $pc.Trim()
 if ($pc -notmatch "PBP_FILES 28") { Write-Output "FETCH_INCOMPLETE"; exit 1 }
+$cs = Join-Path $Scratch "cks.py"
+"import os; print('SCHED', os.path.exists('/content/work/data/nflverse/schedules.parquet'))" | Out-File -Encoding ascii $cs
+if ((colab exec -s $SESS -f $cs 2>&1 | Out-String) -match "SCHED False") {
+  colab upload -s $SESS (Join-Path $Scratch "nflverse\games.parquet") "/content/work/data/nflverse/schedules.parquet" | Out-Null
+  $ok = colab exec -s $SESS -f $cs 2>&1 | Out-String; Write-Output ("schedules from local copy: " + $ok.Trim())
+  if ($ok -notmatch "SCHED True") { Write-Output "FETCH_INCOMPLETE"; exit 1 }
+}
 colab restart-kernel -s $SESS 2>&1 | Out-Null
 Write-Output "=== tokens"; colab exec -s $SESS -f scripts\build_seq.py --timeout 0 @E0 2>&1 | Select-String "BUILD_DONE|players|not found|Error"
 colab restart-kernel -s $SESS 2>&1 | Out-Null
