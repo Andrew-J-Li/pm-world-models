@@ -1016,3 +1016,30 @@ References: no-market features MLP 0.4814 / 0.4609 / 0.5518 / 0.4723; small MLP 
   MLP on the same inputs. Pretraining adds nothing beyond the inputs, and with team/QB state the
   latent spends capacity on the static ratings (R37).
 - 2023 is the only fold where adding state hurt the JEPA (0.4760 vs 0.4741); unexplained.
+
+## R39 — Round 15 simple pool on 4 folds; the three D71 candidates are chosen
+
+`results/eval/mlp_state_sub_cv{2020..2023}.json` (small MLP, 3 seeds per fold) and
+`ladder_*_win0_cos_cv*.json` (per-play network, 1 seed per fold).
+
+| simple model | 2020 | 2021 | 2022 | 2023 | mean | Δ vs MLP + state (mean ± SE) |
+|---|---|---|---|---|---|---|
+| MLP, hand features | 0.4811 | 0.4605 | 0.5525 | 0.4727 | 0.4917 | +0.0209 ± 0.0077 |
+| MLP + team/QB state | 0.4412 | 0.4422 | 0.5295 | 0.4702 | 0.4708 | – |
+| MLP + state + D73 submodels | 0.4398 | 0.4396 | 0.5284 | 0.4696 | 0.4694 | −0.0014 ± 0.0004 (4/4) |
+| per-play network k=0 (multitask + flip) | 0.4382 | 0.4364 | 0.5253 | 0.4669 | 0.4667 | −0.0041 ± 0.0006 (4/4) |
+
+**Findings:**
+- **Stacking (D73) helps, a little but in every fold.** It closes about a third of the gap to the
+  per-play network.
+- **The multitask + flip recipe on a single play** is the strongest no-history model. It beats
+  the stacked MLP by 0.0027 in 4/4 folds.
+
+**The three D71 candidates, selected on 4-fold rolling validation:**
+- **simple:** per-play network (window k=0, rung-3A inputs, `_qbg`), mean 0.4667
+- **sequence:** GRU 2×256 (tie with the transformer 256×4; the tie rule picks the simpler model),
+  mean 0.4633 (R36)
+- **JEPA:** EMA JEPA + team/QB state, horizons {1, 2, 4}, frozen, with a tuned-MLP readout,
+  mean 0.4757 (R38)
+
+The comparator is the no-market hand-feature MLP.
