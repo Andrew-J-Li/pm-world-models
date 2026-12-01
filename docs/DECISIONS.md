@@ -1142,3 +1142,34 @@ not deleted; every figure cites its results file.
 
 New descriptive analyses computed for this: R44 (season drift) and R45 (by quarter,
 calibration).
+
+## D90 — Would college football help as training data? (2026-12-01, user-requested; design fixed before results)
+
+**Question:** R44 found that more NFL seasons beat fresher ones. College football has roughly
+three times as many games per season. Does adding it help NFL win probability, and does it help
+more if only games between strong college teams are included?
+
+**Probe** (`scripts/college_probe.py`):
+- Same simple model as R44: gradient-boosted trees on the game situation only.
+- NFL test seasons 2018–2023 (never 2024+).
+- For test season T: NFL training 1999..T−1; college training 2008..T−1 (cfbfastR-data
+  play-by-play; 2004–2007 only warm up a college Elo).
+
+**Arms**, each scored on the same NFL plays, paired difference vs NFL only:
+- `+college_all`: every college game, with an `is_college` input (0 at test).
+- `+college_noflag`: the same without that input.
+- `+top65`, `+top25`: only college games where both teams rank in the top 65 / top 25 of a
+  causal college Elo at kickoff (the "good enough" bar).
+- `+weighted`: every college play, weighted by how NFL-like its situation is (domain classifier
+  fitted on training rows; density-ratio weights clipped at 3).
+- `college_only`: how far college alone transfers.
+- `nfl4` and `nfl4+college_all`: with only 4 NFL seasons, does college substitute for missing
+  NFL history?
+
+Also reported: AUC of telling college plays from NFL plays, all games vs top-ranked games.
+
+**Reading rule:** college data is worth taking into the deep models only if an arm beats NFL only
+in most test seasons by more than the paired SD. Otherwise it stays out.
+
+**Known differences that may limit transfer:** clock stops on first downs (until 2023), overtime
+format, kicking quality, far larger talent mismatches.
