@@ -1090,3 +1090,28 @@ resamples; Holm over 6 comparisons per split.
 4. **Every no-market model still trails nflfastR's Vegas-anchored WP** (0.4432 on 2024–25),
    by 0.012 for the best (GRU). The closing line still carries information our current-state
    features do not.
+
+## R41 — Final candidates vs the markets on identical 2026 plays (D78, descriptive)
+
+`results/eval/final_markets_2026.json` (`scripts/final_markets.py`; one-shot predictions from R40;
+D63 alignment rule). Δ is relative to the market, paired game bootstrap with 1,000 resamples.
+
+| | Kalshi candle mid (177 games, 28,614 plays) | Polymarket (177 games, 28,163 plays) |
+|---|---|---|
+| market | 0.4688 | 0.4684 |
+| GRU | 0.4785, Δ +0.010 [−0.007, +0.027] | 0.4763, Δ +0.008 [−0.009, +0.025] |
+| per-play network | 0.4826, Δ +0.014 [−0.006, +0.034] | 0.4804, Δ +0.012 [−0.008, +0.031] |
+| JEPA + state | 0.4842, Δ +0.015 [−0.005, +0.039] | 0.4821, Δ +0.014 [−0.007, +0.037] |
+| no-market features MLP | 0.5069, Δ +0.038 [+0.008, +0.069] | 0.5045, Δ +0.036 [+0.005, +0.068] |
+| nflfastR Vegas WP | 0.4681, Δ −0.001 [−0.007, +0.006] | 0.4668 |
+
+Exact tape (weeks 2–5; 49 games, 7,502 plays): Kalshi 0.5517 vs GRU 0.5327, per-play 0.5363,
+JEPA 0.5283, nflfastR Vegas 0.5534. Every CI includes 0 (wide; early-season, upset-heavy).
+
+**Findings:**
+- With no market inputs, the GRU closes ~¾ of the gap between the hand-feature model and the
+  markets (+0.038 → +0.010). It is no longer statistically distinguishable from Kalshi or
+  Polymarket on 177 games, while the hand-feature model is clearly worse.
+- That is not evidence of parity or of an edge: 177 games is small, and the point estimate is
+  still +0.008–0.010 behind.
+- nflfastR's Vegas-anchored WP ties the markets, as before.
