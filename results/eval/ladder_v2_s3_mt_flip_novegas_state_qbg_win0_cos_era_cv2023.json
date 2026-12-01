@@ -1,0 +1,98 @@
+{
+ "tag": "v2_s3_mt_flip_novegas_state_qbg_win0_cos_era_cv2023",
+ "args": {
+  "seed": 3,
+  "smoke": false,
+  "max_epochs": 30,
+  "patience": 8,
+  "cosine": true,
+  "tag_suffix": "_cos",
+  "arch": "window",
+  "window": 0,
+  "width": 256,
+  "layers": 4,
+  "multitask": true,
+  "flip": true,
+  "no_vegas": true,
+  "init_jepa": "",
+  "state": true,
+  "val_only": true,
+  "state_set": "all",
+  "xstate_tag": "_qbg",
+  "cons": 0.0,
+  "swa": 0.0,
+  "train_window": 0,
+  "recency_hl": 0.0,
+  "era": true,
+  "flip_in": false,
+  "both_views": false,
+  "call_head": false
+ },
+ "train_log": [
+  {
+   "epoch": 1,
+   "val_ll": 0.5066165924072266,
+   "t": 6.25726842880249
+  },
+  {
+   "epoch": 2,
+   "val_ll": 0.4893951714038849,
+   "t": 11.714702129364014
+  },
+  {
+   "epoch": 3,
+   "val_ll": 0.47530198097229004,
+   "t": 17.16183590888977
+  },
+  {
+   "epoch": 4,
+   "val_ll": 0.47054654359817505,
+   "t": 22.531134843826294
+  },
+  {
+   "epoch": 5,
+   "val_ll": 0.49197229743003845,
+   "t": 27.978901147842407
+  },
+  {
+   "epoch": 6,
+   "val_ll": 0.4797951877117157,
+   "t": 33.44488859176636
+  },
+  {
+   "epoch": 7,
+   "val_ll": 0.4850364625453949,
+   "t": 38.873871088027954
+  },
+  {
+   "epoch": 8,
+   "val_ll": 0.49535197019577026,
+   "t": 44.39959478378296
+  },
+  {
+   "epoch": 9,
+   "val_ll": 0.4732469916343689,
+   "t": 49.895416259765625
+  },
+  {
+   "epoch": 10,
+   "val_ll": 0.49571552872657776,
+   "t": 55.350762367248535
+  },
+  {
+   "epoch": 11,
+   "val_ll": 0.47213977575302124,
+   "t": 60.85473442077637
+  },
+  {
+   "epoch": 12,
+   "val_ll": 0.47223031520843506,
+   "t": 66.33103442192078
+  }
+ ],
+ "best_val_ll": 0.47054654359817505,
+ "val_ll_tta": 0.470184326171875,
+ "flip_gap_mean_abs": 0.03338795155286789,
+ "flip_gap_p95": 0.08769822120666504,
+ "val_ll_flipview": 0.47330278158187866
+}

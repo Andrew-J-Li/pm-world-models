@@ -1703,3 +1703,33 @@ Run − pass ΔWP in the mixed band (points):
 In the narrower band every model is within ±0.6 points. Restricting to snaps where both calls are
 realistic does not change the conclusion: the difference is under one point, and its sign is not
 consistent across models.
+
+## R57 — Flip/Vegas study (D80) on all four folds; recency and rule eras (D87)
+
+**Source:** Kaggle `nflwm-era` (164 min, CHAIN_DONE), `results/eval/ladder_*_cos_d80*`, `*_hl*`, `*_tw*`, `*_era*`,
+`results/eval/d86_table.json` (`scripts/d86_select.py`). Fold 2022 was also run on Colab; the two agree to about
+0.0001 (e.g. both-views per-play 0.5231 vs 0.5230). The Kaggle files are kept because they carry next-season scores;
+the Colab copies are set aside.
+
+Δ = validation log loss vs the no-market flip reference (`..._cos_d80`), mean over 2020–2023, folds won.
+Next-season Δ currently rests on a single season (fold 2022 → 2023): read it as a check, not a verdict.
+
+| ingredient | per-play | GRU | transformer |
+|---|---|---|---|
+| closing Vegas line (flip) | −0.0115, 4/4 | −0.0106, 4/4 | −0.0103, 4/4 |
+| no flip (no market) | +0.0006, 3/4 | +0.0035, 1/4 | +0.0071, 0/4 |
+| consistency loss λ=1 (no market) | +0.0022, 1/4 | +0.0024, 1/4 (next +0.021) | +0.0045, 1/4 |
+| both views each step, TTA score | −0.0040, 4/4 | −0.0033, 4/4 (next +0.006) | +0.0021, 0/4 |
+| flip flag as input | −0.0003, 2/4 | −0.0002, 3/4 | +0.0006, 1/4 |
+
+D87 (vs `_cos`, no market): no recency or era variant helps. GRU: half-life 10 y +0.0009 (1/4), half-life 5 y +0.0011
+(1/4), last 15 y +0.0017 (1/4), last 10 y +0.0043 (0/4), rule-era flags +0.0009 (1/4). Per-play: all within ±0.001.
+
+**Reading.**
+- The closing line is worth about 0.010–0.012 in every architecture and every fold (with-line track).
+- Flip augmentation helps the sequence models and is neutral for the per-play network: keep it.
+- The consistency loss is rejected in both tracks; exact symmetry comes from averaging the two orientations at
+  prediction time instead.
+- Both-views training improves the flip-averaged score of the per-play network and GRU, but the GRU's next-season
+  score is worse; not adopted until the `nflwm-ref` next-season scores arrive.
+- More seasons beat fresher seasons (consistent with R44); no recency weighting or rule-era input enters the recipe.

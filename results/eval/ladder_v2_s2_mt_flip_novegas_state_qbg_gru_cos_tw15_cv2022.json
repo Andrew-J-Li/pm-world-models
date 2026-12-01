@@ -1,0 +1,106 @@
+{
+ "tag": "v2_s2_mt_flip_novegas_state_qbg_gru_cos_tw15_cv2022",
+ "args": {
+  "seed": 2,
+  "smoke": false,
+  "max_epochs": 30,
+  "patience": 8,
+  "cosine": true,
+  "tag_suffix": "_cos",
+  "arch": "gru",
+  "window": 0,
+  "width": 256,
+  "layers": 4,
+  "multitask": true,
+  "flip": true,
+  "no_vegas": true,
+  "init_jepa": "",
+  "state": true,
+  "val_only": true,
+  "state_set": "all",
+  "xstate_tag": "_qbg",
+  "cons": 0.0,
+  "swa": 0.0,
+  "train_window": 15,
+  "recency_hl": 0.0,
+  "era": false,
+  "flip_in": false,
+  "both_views": false,
+  "call_head": false
+ },
+ "train_log": [
+  {
+   "epoch": 1,
+   "val_ll": 0.5597729682922363,
+   "t": 6.362019300460815
+  },
+  {
+   "epoch": 2,
+   "val_ll": 0.5624758005142212,
+   "t": 11.964001178741455
+  },
+  {
+   "epoch": 3,
+   "val_ll": 0.541045069694519,
+   "t": 17.64426040649414
+  },
+  {
+   "epoch": 4,
+   "val_ll": 0.5600578784942627,
+   "t": 23.36782169342041
+  },
+  {
+   "epoch": 5,
+   "val_ll": 0.52177494764328,
+   "t": 29.131410360336304
+  },
+  {
+   "epoch": 6,
+   "val_ll": 0.5443768501281738,
+   "t": 34.92745304107666
+  },
+  {
+   "epoch": 7,
+   "val_ll": 0.5477926135063171,
+   "t": 40.79135513305664
+  },
+  {
+   "epoch": 8,
+   "val_ll": 0.5265633463859558,
+   "t": 46.66349697113037
+  },
+  {
+   "epoch": 9,
+   "val_ll": 0.5261515378952026,
+   "t": 52.65034055709839
+  },
+  {
+   "epoch": 10,
+   "val_ll": 0.530376136302948,
+   "t": 58.610461711883545
+  },
+  {
+   "epoch": 11,
+   "val_ll": 0.533039391040802,
+   "t": 64.56654334068298
+  },
+  {
+   "epoch": 12,
+   "val_ll": 0.5315741896629333,
+   "t": 72.97912120819092
+  },
+  {
+   "epoch": 13,
+   "val_ll": 0.5311166048049927,
+   "t": 81.55928611755371
+  }
+ ],
+ "best_val_ll": 0.52177494764328,
+ "val_ll_tta": 0.5223667621612549,
+ "flip_gap_mean_abs": 0.029814820736646652,
+ "flip_gap_p95": 0.07454238831996918,
+ "val_ll_flipview": 0.524879515171051,
+ "next_season": 2023,
+ "next_ll": 0.48120632767677307,
+ "next_ll_tta": 0.4836544096469879
+}
