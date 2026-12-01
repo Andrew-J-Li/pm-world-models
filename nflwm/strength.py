@@ -38,7 +38,7 @@ QB_COLS = ["qb_ypd", "qb_sr", "qb_sack", "qb_int", "qb_n"]
 def _success(df):
     d, y, togo = pl.col("down"), pl.col("yards_gained").fill_null(0), pl.col("ydstogo")
     return (((d == 1) & (y >= 0.4 * togo)) | ((d == 2) & (y >= 0.6 * togo))
-            | (d.is_in([3, 4]) & (y >= togo)) | (pl.col("touchdown").fill_null(0) == 1)
+            | (((d == 3) | (d == 4)) & (y >= togo)) | (pl.col("touchdown").fill_null(0) == 1)
             & (pl.col("td_team") == pl.col("posteam")))
 
 

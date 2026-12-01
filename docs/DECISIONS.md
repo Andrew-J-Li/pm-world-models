@@ -1173,3 +1173,33 @@ in most test seasons by more than the paired SD. Otherwise it stays out.
 
 **Known differences that may limit transfer:** clock stops on first downs (until 2023), overtime
 format, kicking quality, far larger talent mismatches.
+
+## D91 — Next-season scores, to remove early-stopping optimism from model selection (2026-12-01)
+
+**Problem seen in the first D80 fold (2020):**
+- With the plain random flip, the two orientations of the same validation game disagree by 0.04
+  to 0.10 in probability on average.
+- Averaging the two views often scores *worse* than the view the checkpoint was chosen on
+  (GRU 0.4389 vs 0.4341).
+- Two equally good views should ensemble to a better score. So the chosen view is flattered:
+  each checkpoint is the best of 20–30 epochs on that one view of a ~260-game season.
+- Arms with steadier training (both views per step, consistency loss) are flattered less, which
+  biases best-epoch validation comparisons against them.
+
+**Fix, for every validation run from now on:**
+- The selected checkpoint is also scored on the season after its validation season, when that
+  season is ≤ 2023 (never the test seasons): `next_ll`, and `next_ll_tta` for flip models.
+- That season played no part in training or early stopping, so the comparison is free of the
+  optimism.
+- It exists for folds 2020–2022 (next seasons 2021–2023).
+- The flipped view's own validation loss (`val_ll_flipview`) is recorded too.
+
+**Reading rule:** for D80–D87 and the D86 build, an ingredient must win on the next-season score
+as well as on the validation mean. Where the two disagree, the next-season score decides.
+
+**Coverage:**
+- Colab's D80 folds 2020–2021 were launched with the earlier trainer and do not have these
+  fields.
+- D80 folds 2022–2023 run on Kaggle with them; 2022 gives a next-season score, 2023 does not
+  (its next season is a test season).
+- If the D80 verdict hinges on the bias, folds 2020–2021 will be rerun with the new trainer.

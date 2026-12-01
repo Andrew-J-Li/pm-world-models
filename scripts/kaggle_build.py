@@ -158,8 +158,11 @@ def chain_era():
 try:
     data()
     say("=== smoke")
-    ok, txt = run("train_sup2.py", {"SUP_ARGS": f"--seed 0 {BASE} --xstate_tag _qbg --arch gru --recency_hl 10 --era --smoke"}, keep=("V2 ", "RECENCY", "FLIPCHK"))
-    assert ok, "SMOKE_FAILED"
+    ok, txt = run("train_sup2.py", {"VAL_SEASON": "2021", "SUP_ARGS": f"--seed 0 {BASE} --xstate_tag _qbg --arch gru --recency_hl 10 --era --smoke"},
+                  keep=("V2 ", "RECENCY", "FLIPCHK", "NEXT", "VALPRED"))
+    assert ok and "NEXT " in txt and "FAILED" not in txt, "SMOKE_FAILED"
+    for f in glob.glob(f"{ROOT}/results/eval/*smoke*"):
+        os.remove(f)
     {"ps": chain_ps, "era": chain_era}[CHAIN]()
     say("CHAIN_DONE", CHAIN)
 except BaseException as e:  # keep partial results; the log says what stopped it

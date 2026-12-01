@@ -261,8 +261,13 @@ def main():
         XSIGN = torch.tensor([-1.0 if (feats[i] == "elo_diff" or feats[i].startswith("d_")) else 1.0 for i in keep])
     (tr, _, _), (va, gva, pva) = load_seq(F.SPLITS["train"], margins, args.state), load_seq(F.SPLITS["val"], margins, args.state)
     te, gte, pte = load_seq(F.SPLITS["test"], margins, args.state)
+    # D91: the season after the validation season (only when it is still a validation-era season, <= 2023; never the test
+    # seasons). The checkpoint is chosen on the validation season, so this score is free of early-stopping optimism.
+    _ny = F.SPLITS["val"][0] + 1
+    nx = load_seq([_ny], margins, args.state)[0] if (os.environ.get("VAL_SEASON") and _ny <= 2023) else None
+    _nx = [nx] if nx is not None else []
     if args.state:
-        for d_ in (tr, va, te):
+        for d_ in (tr, va, te, *_nx):
             d_["xstate"] = d_["xstate"][..., keep]
     vs = F.SPLITS["val"][0]
     if args.train_window:  # D87: recency window
@@ -275,7 +280,7 @@ def main():
     if args.era:  # D87: rule regimes (symmetric under the flip)
         assert args.state
         cuts = [2011, 2015, 2017, 2018, 2024]  # kickoff to the 35; PAT from the 15; 10-min OT; kickoff/touchback changes; dynamic kickoff
-        for d_ in (tr, va, te):
+        for d_ in (tr, va, te, *_nx):
             e = torch.stack([(d_["season"] >= c).float() for c in cuts], -1)[:, None, :].expand(-1, d_["mask"].shape[1], -1)
             d_["xstate"] = torch.cat([d_["xstate"].float(), e], -1)
         n_extra += len(cuts)
@@ -285,6 +290,7 @@ def main():
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
+        _nx = [no_vegas(d_) for d_ in _nx]
     model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers, args.call_head, args.flip_in).to(dev)
     n_used = sum(p.numel() for n_, p in model.named_parameters() if "e_player" not in n_ and "e_team" not in n_)
     print("PARAMS used", n_used, "(excl. unused player/team tables)", flush=True)
@@ -332,20 +338,36 @@ def main():
         pt = predict(model, va, tta=True)[m].numpy()
         pf = 2 * pt - p0  # = 1 - p(flip x)
         extra = {"val_ll_tta": M.log_loss(yv, pt), "flip_gap_mean_abs": float(np.abs(p0 - pf).mean()),
-                 "flip_gap_p95": float(np.percentile(np.abs(p0 - pf), 95))}
+                 "flip_gap_p95": float(np.percentile(np.abs(p0 - pf), 95)),
+                 "val_ll_flipview": M.log_loss(yv, np.clip(pf, 1e-6, 1 - 1e-6))}
         print("FLIPCHK", tag, json.dumps(extra), flush=True)
+    if _nx:  # D91: next-season score of the selected checkpoint
+        try:
+            d_ = _nx[0]
+            mn = d_["mask"]
+            yn = d_["label"][:, None].expand_as(mn)[mn].float().numpy()
+            extra["next_season"] = _ny
+            extra["next_ll"] = M.log_loss(yn, predict(model, d_)[mn].numpy())
+            if args.flip:
+                extra["next_ll_tta"] = M.log_loss(yn, predict(model, d_, tta=True)[mn].numpy())
+            print("NEXT", tag, json.dumps({k: v for k, v in extra.items() if k.startswith("next")}), flush=True)
+        except Exception as e:  # never lose the run's result to an extra
+            print("NEXT_FAILED", repr(e)[:200], flush=True)
     if args.val_only:  # D59: rungs are chosen on val; test is scored once at the end (eval_ladder)
         os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
-        # D86: save the selected checkpoint's validation predictions (for ensembles / stacking, fit leave-one-fold-out)
-        mv = va["mask"].numpy()
-        vp = {"game_id": np.repeat(gva[:, None], mv.shape[1], 1)[mv], "play_id": pva[mv].astype(np.int64),
-              "label": va["label"][:, None].expand_as(va["mask"]).numpy()[mv], "p": predict(model, va).numpy()[mv],
-              # game phase for stacking / leverage (token-scale values, identical across runs)
-              "secs": va["state"][..., SI["game_seconds_remaining"]].numpy()[mv], "sdiff": va["state"][..., SI["home_score_diff"]].numpy()[mv],
-              "qtr": va["state"][..., SI["qtr"]].numpy()[mv]}
-        if args.flip:
-            vp["p_tta"] = predict(model, va, tta=True).numpy()[mv]
-        pl.DataFrame(vp).write_parquet(f"{ROOT}/results/eval/valpred_{tag}.parquet")
+        try:
+            # D86: save the selected checkpoint's validation predictions (for ensembles / stacking, fit leave-one-fold-out)
+            mv = va["mask"].numpy()
+            vp = {"game_id": np.repeat(gva[:, None], mv.shape[1], 1)[mv], "play_id": pva[mv].astype(np.int64),
+                  "label": va["label"][:, None].expand_as(va["mask"]).numpy()[mv], "p": predict(model, va).numpy()[mv],
+                  # game phase for stacking / leverage (token-scale values, identical across runs)
+                  "secs": va["state"][..., SI["game_seconds_remaining"]].numpy()[mv], "sdiff": va["state"][..., SI["home_score_diff"]].numpy()[mv],
+                  "qtr": va["state"][..., SI["qtr"]].numpy()[mv]}
+            if args.flip:
+                vp["p_tta"] = predict(model, va, tta=True).numpy()[mv]
+            pl.DataFrame(vp).write_parquet(f"{ROOT}/results/eval/valpred_{tag}.parquet")
+        except Exception as e:
+            print("VALPRED_FAILED", repr(e)[:200], flush=True)
         json.dump({"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best, **extra},
                   open(f"{ROOT}/results/eval/ladder_{tag}.json", "w"), indent=1)
         print("V2", tag, "val", round(best, 4), "(val only)", flush=True)
