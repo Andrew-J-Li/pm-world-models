@@ -1043,3 +1043,50 @@ References: no-market features MLP 0.4814 / 0.4609 / 0.5518 / 0.4723; small MLP 
   mean 0.4757 (R38)
 
 The comparator is the no-market hand-feature MLP.
+
+## R40 — FINAL TEST (D71/D78), run once
+
+`results/eval/final_test.json`, `final_preds_{2024-25,2026}.parquet` (`scripts/eval_final.py`).
+Each candidate is the mean of 3 seeds trained on 1999–2022, with early stopping and readout on
+2023, no market inputs. Identical plays across all rows. Paired game bootstrap with 2,000
+resamples; Holm over 6 comparisons per split.
+
+**2024–25 (primary; 569 games, 90,913 plays):**
+
+| model | log loss | Brier | ECE | accuracy | per seed |
+|---|---|---|---|---|---|
+| sequence: GRU | **0.4552** | 0.1513 | 0.018 | 77.3% | 0.4554 / 0.4561 / 0.4566 |
+| simple: per-play network | 0.4601 | 0.1532 | 0.022 | 77.0% | 0.4605 / 0.4607 / 0.4623 |
+| JEPA + state (k = 1, 2, 4) | 0.4621 | 0.1532 | 0.013 | 77.2% | 0.4681 / 0.4617 / 0.4627 |
+| comparator: no-market features MLP | 0.4834 | 0.1639 | 0.021 | 74.2% | |
+| nflfastR WP (descriptive) | 0.4841 | 0.1640 | 0.022 | 74.3% | |
+| nflfastR Vegas WP (descriptive; uses the closing line) | 0.4432 | 0.1469 | 0.017 | 78.2% | |
+
+| comparison | Δ log loss [95% CI] | p (Holm) | significant |
+|---|---|---|---|
+| simple − comparator | −0.0232 [−0.0383, −0.0090] | 0.005 | yes |
+| sequence − comparator | −0.0281 [−0.0441, −0.0133] | <0.001 | yes |
+| JEPA − comparator | −0.0213 [−0.0398, −0.0032] | 0.054 | no (raw p 0.018) |
+| sequence − simple | −0.0049 [−0.0084, −0.0016] | 0.016 | yes |
+| JEPA − simple | +0.0019 [−0.0066, +0.0103] | 0.69 | no |
+| JEPA − sequence | +0.0068 [−0.0010, +0.0147] | 0.19 | no |
+
+**2026 weeks 1–12 (prospective, never used; 178 games, 28,803 plays):**
+- GRU 0.4779, per-play 0.4820, JEPA 0.4833, comparator 0.5059.
+- nflfastR WP 0.5076; nflfastR Vegas WP 0.4681.
+- Every candidate beats the comparator by 0.023–0.028 (same direction and size as 2024–25),
+  but with 178 games no comparison survives Holm. Sequence − comparator: −0.028
+  [−0.055, −0.001], raw p 0.046, Holm 0.28.
+
+**Conclusions:**
+1. Knowing current team/QB strength plus a dense multitask recipe lowers no-market win
+   probability log loss by ~0.023–0.028, confirmed on held-out test (and in the same direction
+   prospectively).
+2. Game history (GRU vs per-play network) adds a further 0.005 on test, significant after Holm.
+   This matches the four-season validation (R36).
+3. The JEPA candidate is not distinguishable from the per-play network and does not
+   significantly beat the comparator after Holm. Self-supervised pretraining adds nothing
+   beyond its inputs.
+4. **Every no-market model still trails nflfastR's Vegas-anchored WP** (0.4432 on 2024–25),
+   by 0.012 for the best (GRU). The closing line still carries information our current-state
+   features do not.
