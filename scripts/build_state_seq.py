@@ -24,7 +24,8 @@ from nflwm import strength as S  # noqa: E402
 
 SEQ = os.environ.get("SEQ_DIR", "/content/work/data/seq")
 OUT = os.environ.get("XSTATE_DIR", SEQ)
-CARRY = float(os.environ.get("CARRY", str(2 / 3)))     # D62: 2/3 (A) or 0 (B, C)
+CARRY = os.environ.get("CARRY", str(2 / 3))           # D62: 2/3 (A) or 0 (B, C); D74: 0.5/0.75/1 or "roster"
+CARRY = CARRY if CARRY == "roster" else float(CARRY)
 QB_RESET = os.environ.get("QB_RESET") == "1"           # D62: C resets QBs too
 TAG = os.environ.get("XSTATE_TAG", "")                 # file-name suffix, e.g. "_resetteam"
 DIFFS = [("elo", "elo_diff")] + [(c, f"d_{c}") for c in ("off_ypp", "off_sr", "off_ppd", "off_to", "def_ypp", "def_sr", "def_ppd", "def_to")]

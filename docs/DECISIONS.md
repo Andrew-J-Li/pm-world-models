@@ -739,3 +739,33 @@ model.
 - **Selection:** the mean over the 4 rolling folds (D72).
 - **Diagnostics:** each submodel's held-out quality on the validation season. Pass probability
   is compared with nflfastR xpass as a benchmark; xpass stays forbidden as an input.
+
+**D74. Offseason carryover alternatives, recorded before any result.** Only ⅔ vs reset was tested
+(D62); ⅔ is an Elo convention, never tuned.
+- **Variants:** fixed carry ∈ {½, ⅔, ¾, 1}, and **roster-based carry**:
+  carry = a + b·continuity, clipped to [0.1, 1].
+  - Continuity = the share of the team's previous-season scrimmage yards (passing + rushing +
+    receiving; no EPA) produced by players on its week-1 roster (`strength.roster_continuity`).
+  - a and b are fitted by least squares of point differential per game in season s on season
+    s−1, scaled by continuity, on **2003–2019 only**, i.e. before every rolling-fold
+    validation season (`fit_roster_carry`).
+  - Fallback where continuity is unavailable (before 2003): the fitted fixed carry.
+- QB state stays player-level and unchanged.
+- Each variant is its own state file, all built in one CPU session with the QB gate (D72):
+  `_qbg_c50`, `_qbg` (⅔), `_qbg_c75`, `_qbg_c100`, `_qbg_roster`.
+- **Evaluation:** the D70 grid-tuned small MLP on the 4 rolling folds (D72), on identical plays.
+  Selection is the mean over folds; ties within one pooled SE keep ⅔ (the incumbent). If another
+  variant wins, it is re-run with the S5 v2 transformer on the same folds before it replaces ⅔
+  anywhere.
+
+**D75. Can a model that cannot memorise games use injury / play-call information?** The
+transformer and the small MLP both got worse with them (R29, R30, R32), consistent with
+game-level memorisation.
+- **Test:** LightGBM win probability with min 2,000 plays per leaf (~12 games), so no rule can
+  isolate one game, plus L2 = 10. Arms: base (no-market features + `_qbg`), +injury,
+  +penalty/play-call, +both.
+- Run on the 4 rolling folds (`scripts/wp_gbm.py`), with early stopping on each fold's validation
+  season.
+- **Reading:** if injury or play calls help here but not in the MLPs, the information is real and
+  the earlier losses were memorisation; that would argue for feeding them only through
+  constrained models or the D73 submodels.

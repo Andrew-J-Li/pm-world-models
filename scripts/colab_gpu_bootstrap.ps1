@@ -1,6 +1,7 @@
 # Fresh GPU VM after a reclaim: code + nflverse + vocab, then copy the EXACT token/state files from
 # the cpu session (they are what every xstate/subfeature file was built against).
-param([string]$Session = "gpu", [string]$Scratch, [string[]]$XTags = @("_qbg"))
+param([string]$Session = "gpu", [string]$Scratch, [string]$XTagList = "_qbg", [string]$SubFiles = "")
+$XTags = $XTagList.Split(",")  # comma-separated (an array param does not survive powershell -File)
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
@@ -21,6 +22,12 @@ foreach ($x in $files) {
   $l = Join-Path $Scratch $x
   colab download -s cpu "/content/work/data/seq/$x" $l | Out-Null
   if (Test-Path $l) { colab upload -s $Session $l "/content/work/data/seq/$x" | Out-Null; $n++ }
+  Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue
+}
+foreach ($x in ($SubFiles.Split(",") | Where-Object { $_ })) {
+  $l = Join-Path $Scratch $x
+  colab download -s cpu "/content/work/data/subfeat/$x" $l | Out-Null
+  if (Test-Path $l) { colab upload -s $Session $l "/content/work/data/subfeat/$x" | Out-Null; $n++ }
   Remove-Item -LiteralPath $l -Force -ErrorAction SilentlyContinue
 }
 Write-Output "staged $n of $($files.Count) files"

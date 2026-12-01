@@ -86,7 +86,8 @@ def elo_table(sched, carry=2 / 3):
             if t not in elo:
                 elo[t] = 1500.0
             if last_season.get(t) is not None and last_season[t] != r["season"]:
-                elo[t] = 1500 + (elo[t] - 1500) * carry  # D62: carry=0 resets to league average
+                c = carry(t, r["season"]) if callable(carry) else carry  # D74: roster-based carry per team
+                elo[t] = 1500 + (elo[t] - 1500) * c  # D62: carry=0 resets to league average
             last_season[t] = r["season"]
         h, a = elo[r["home_team"]], elo[r["away_team"]]
         rows.append((r["game_id"], r["home_team"], h, r["away_team"], a))
@@ -114,11 +115,12 @@ def ewm_team(t, prior, carry=SEASON_SHRINK):
             if s is None:
                 s = st[tm] = {"num": {k: 0.0 for k in keys}, "n": 0.0, "pts": 0.0, "drv": 0.0, "season": r["season"]}
             if s["season"] != r["season"]:
+                c = carry(tm, r["season"]) if callable(carry) else carry  # D74
                 for k in keys:
-                    s["num"][k] *= carry
-                s["n"] *= carry
-                s["pts"] *= carry
-                s["drv"] *= carry
+                    s["num"][k] *= c
+                s["n"] *= c
+                s["pts"] *= c
+                s["drv"] *= c
                 s["season"] = r["season"]
             rec = {"game_id": r["game_id"], "team": tm}
             for k in keys:
@@ -153,8 +155,60 @@ def ewm_qb(q, prior, reset_each_season=False):
     return pl.DataFrame(rows)
 
 
+FRANCHISE = {"STL": "LA", "LAR": "LA", "SD": "LAC", "OAK": "LV", "JAC": "JAX", "WSH": "WAS"}
+
+
+def roster_continuity(base=None):
+    """D74: share of a team's previous-season scrimmage yards (passing + rushing + receiving) produced by
+    players on its week-1 roster this season. Needs weekly rosters (2002+). Team codes mapped to pbp's."""
+    import os as _os
+    b = base or F.DRIVE_DIR
+    ros = pl.read_parquet(_os.path.join(b, "rosters_weekly.parquet"), columns=["season", "week", "team", "gsis_id"]).drop_nulls()
+    ros = ros.with_columns(pl.col("team").replace(FRANCHISE))
+    wk1 = ros.filter(pl.col("week") == pl.col("week").min().over("season")).select("season", "team", pl.col("gsis_id").alias("pid")).unique()
+    ps = pl.read_parquet(_os.path.join(b, "player_stats_week.parquet"))
+    tcol = "team" if "team" in ps.columns else "recent_team"
+    ycols = [c for c in ("passing_yards", "rushing_yards", "receiving_yards") if c in ps.columns]
+    ps = (ps.filter(pl.col("season_type") == "REG" if "season_type" in ps.columns else pl.lit(True))
+          .select(pl.col("player_id").alias("pid"), "season", pl.col(tcol).replace(FRANCHISE).alias("team"),
+                  pl.sum_horizontal([pl.col(c).fill_null(0) for c in ycols]).alias("yds"))
+          .group_by(["season", "team", "pid"]).agg(pl.col("yds").sum()))
+    prev = ps.with_columns((pl.col("season") + 1).alias("season"))  # last season's production, keyed to this season
+    tot = prev.group_by(["season", "team"]).agg(pl.col("yds").sum().alias("tot"))
+    kept = prev.join(wk1, on=["season", "team", "pid"], how="inner").group_by(["season", "team"]).agg(pl.col("yds").sum().alias("kept"))
+    return tot.join(kept, on=["season", "team"], how="left").with_columns(
+        continuity=(pl.col("kept").fill_null(0) / pl.col("tot")).clip(0, 1)).filter(pl.col("season") >= 2003)
+
+
+def fit_roster_carry(games, cont, fit_seasons=range(2003, 2020)):
+    """D74: fit carry = a + b*continuity from point differential per game, season s vs s-1, on seasons
+    <= 2019 only (before every rolling-fold validation season). Returns (callable, fit summary)."""
+    g = games.filter(pl.col("home_score").is_not_null())
+    long = pl.concat([g.select("season", pl.col("home_team").alias("team"), (pl.col("home_score") - pl.col("away_score")).alias("pd")),
+                      g.select("season", pl.col("away_team").alias("team"), (pl.col("away_score") - pl.col("home_score")).alias("pd"))])
+    pdg = long.group_by(["season", "team"]).agg(pl.col("pd").mean().alias("pd"))
+    pair = pdg.join(pdg.with_columns((pl.col("season") + 1).alias("season")).rename({"pd": "pd_prev"}), on=["season", "team"])
+    pair = pair.join(cont.select("season", "team", "continuity"), on=["season", "team"], how="left")
+    fit = pair.filter(pl.col("season").is_in(list(fit_seasons)) & pl.col("continuity").is_not_null())
+    x, c_, y = fit["pd_prev"].to_numpy(), fit["continuity"].to_numpy(), fit["pd"].to_numpy()
+    A = np.stack([x, c_ * x], 1)
+    (a, b), *_ = np.linalg.lstsq(A, y, rcond=None)
+    fixed = float((x @ y) / (x @ x))
+    cmap = {(t, s_): float(v) for s_, t, v in cont.select("season", "team", "continuity").iter_rows()}
+
+    def carry(team, season):
+        v = cmap.get((FRANCHISE.get(team, team), season))
+        return float(np.clip(a + b * v, 0.1, 1.0)) if v is not None else float(np.clip(fixed, 0.1, 1.0))
+    summ = {"a": float(a), "b": float(b), "fixed_fit": fixed, "n_team_seasons": int(fit.height),
+            "continuity_mean": float(np.mean(c_)), "carry_at_mean": float(a + b * np.mean(c_))}
+    return carry, summ
+
+
 def build(seasons=range(1999, 2027), base=None, out_dir=None, carry=SEASON_SHRINK, qb_reset=False):
     t, q, games = game_stats(list(seasons), base)
+    if carry == "roster":  # D74
+        carry, summ = fit_roster_carry(games, roster_continuity(base))
+        print("ROSTER_CARRY", summ, flush=True)
     train = t.filter(pl.col("season") <= 2022)
     prior = {k: float(train[k].sum() / train["n"].sum()) for k in ("ypp", "sr", "to", "sack", "expl", "pas")}
     prior["ppd"] = float(train["pts"].sum() / train["drives"].sum())
