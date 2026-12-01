@@ -1623,3 +1623,31 @@ contract per quote, conservative fills, no fees.
 - A late joiner cannot monetise it under our fill rule. Quoting only on the heavy side still has
   negative markouts (−0.55¢ at 10 s; −0.80¢ after the play), because we are filled only when the
   level in front of us is swept.
+
+### R53 note — what nflfastR's Vegas WP is made of (source read 2026-12-01)
+
+`nflverse/nflfastR`, `R/helper_add_ep_wp.R` (master).
+
+**Inputs.** `wp_model_features` (lines 510–522) plus the spread:
+- receive-2nd-half-kickoff, home, half and game seconds remaining, score differential, down,
+  distance, yard line, both teams' timeouts;
+- score differential ÷ exp(−4 × share of game elapsed);
+- the closing spread, entering as `spread_time = posteam_spread × exp(−4 × elapsed share)`
+  (lines 565–577).
+- There is nothing else: no injuries, lineups, weather or live prices.
+
+**How rows are valued:**
+- Extra-point and kickoff rows are valued from hypothetical next states (PAT make probability;
+  receiving team's 1st-and-10 at the typical start).
+- Rows without a down (timeouts, administrative rows) take the *next* play's value
+  (`nafill(..., type = "nocb")`, lines 1396–1398).
+- The end-of-game row is set to the result (line 1454).
+
+**In our 2026 data,** 29,951 rows are used as snaps:
+- 4,071 have no down (1,841 kickoffs, 820 extra points, 1,329 timeout/administrative rows);
+- 4 are exactly 0 or 1.
+
+**Consequence.** The model holds no information the market lacks. In our simulations its value for
+a snap is computed from the official state after the previous play (penalty decisions, review
+outcomes, spot, clock), and we granted that 10 s after the play ended. That timing is the source
+of R52's positive market-making rows (R53).
