@@ -1447,3 +1447,43 @@ in a one-tick book.
 
 **Decision.** No further market-making simulation unless new exact tape (with depth or trades)
 is captured.
+
+## D99 — Ensembles and stackers for the D86 build: rules fixed before the candidates exist (2026-12-01)
+
+**Script:** `scripts/d86_stack.py`. Written and tried on the R56 player-study predictions (not
+the D86 candidates) to check the code; the rules below were fixed before any candidate
+reference/SWA/Vegas predictions were downloaded.
+
+**Members.** Each member contributes the logit of its flip-averaged home-win probability
+(`p_tta`), so every member is exactly flip-consistent before combining.
+
+**Combiners, simplest first:**
+- `single`: each member alone.
+- `mean`: unweighted mean of logits. Nothing fitted.
+- `temp`: best single member with one fitted scale.
+- `temp_phase`: the scale varies with game phase (elapsed fraction, and |score difference|
+  capped at 28). Aimed at the garbage-time under-confidence of R45.
+- `linear`: intercept (home edge) plus one weight per member.
+- `phase`: weights vary with the same two phase variables.
+
+Both phase variables are identical from either team's side, so the combiner cannot break
+p(home) + p(away) = 1.
+
+**Measurement.** Leave-one-fold-out over the validation seasons 2020–2023: fitted on three,
+scored on the fourth. The "best single member" inside `temp` is also chosen on the three
+fitting folds. Paired game bootstrap against the best single member.
+
+**Selection rule.**
+- A combiner replaces the best single member only if it lowers the 4-fold mean **and** wins at
+  least 3 of 4 folds.
+- A combiner with more fitted parameters replaces a simpler one only under the same rule.
+- Ties go to the simpler combiner (`mean` before any fitted one).
+
+**For the test.** The chosen combiner is refitted on all four folds' predictions; its
+coefficients are committed to git before any 2024–25 prediction is produced.
+
+**Code check on the R56 predictions (4 members; not a result for the build):** no combiner beat
+the best single member (GRU + submodels, 0.4642 flip-averaged). Fitted combiners won seasons
+2020–2021 and lost 2022, a season where every model scores about 0.52. A fitted home edge or
+scale does not transfer across seasons reliably; that is a warning for the home-edge shift
+planned in D92.
