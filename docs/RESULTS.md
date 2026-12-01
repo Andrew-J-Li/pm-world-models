@@ -995,3 +995,24 @@ Linear-probe R² of the frozen latent, validation, folds 2020 / 2021 (`results/j
 **Ops note:** the per-fold "pack results" exec hung after the 2021 JEPA readout. An orphaned
 `colab exec` from the first failed GPU chain was still alive and was killed. The hung step
 was killed too, and the 2021 files were fetched directly. Nothing was lost.
+
+## R38 — Round 15 JEPA pool on 4 rolling folds: short-horizon JEPA + state is the JEPA candidate; it trails the plain MLP
+
+Tuned-MLP readout of the frozen latent, val only.
+`results/eval/mlp_probe_grid_3ckpts_*cv{2020..2023}.json`, `results/jepa/ema_s{0..3}_*_cv*.json`.
+
+| JEPA | 2020 | 2021 | 2022 | 2023 | mean | Δ vs small MLP + `_qbg` state (R35) |
+|---|---|---|---|---|---|---|
+| no state | 0.4834 | 0.4644 | 0.5593 | 0.4741 | 0.4953 | +0.0245 ± 0.008 |
+| + state, k = 1…32 | 0.4452 | 0.4431 | 0.5424 | 0.4760 | 0.4767 | +0.0059 ± 0.0025 |
+| + state, k = 1, 2, 4 | 0.4436 | 0.4426 | 0.5433 | 0.4733 | 0.4757 | +0.0049 ± 0.0030 |
+
+References: no-market features MLP 0.4814 / 0.4609 / 0.5518 / 0.4723; small MLP + state mean 0.4708.
+
+**Findings:**
+- **JEPA candidate (D71):** + state with k = 1, 2, 4. It beats the full-horizon version by 0.0010
+  (per fold −0.0016 / −0.0005 / +0.0009 / −0.0027; SE ≈ 0.0008, so not a tie).
+- **Representation finding, now on 4 seasons:** the best JEPA latent is ~0.005 worse than an
+  MLP on the same inputs. Pretraining adds nothing beyond the inputs, and with team/QB state the
+  latent spends capacity on the static ratings (R37).
+- 2023 is the only fold where adding state hurt the JEPA (0.4760 vs 0.4741); unexplained.
