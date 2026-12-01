@@ -32,7 +32,7 @@ def build(ex):
       <p class="muted" id="tk-desc"></p>
       <h4>What the JEPA predicts from z<sub>t</sub></h4><p id="tk-targets"></p></div>
   </div>
-  <div class="chart"><svg id="tk-field" viewBox="0 0 1000 150" width="100%" role="img" aria-label="ball position on the field"></svg></div>
+  <div class="chart"><svg id="tk-field" viewBox="0 0 1000 150" width="100%" role="img" aria-label="ball position on the field"></svg></div><p class="muted" id="tk-fieldcap"></p>
 </div>
 <p class="muted">Every quantity is from the home team's ({meta['home']}) perspective in the model. The card shows readable values; the model sees them scaled by fixed constants. Source: <code>results/analysis/token_example_{meta['game_id']}.json</code> (<code>scripts/token_example.py</code>, same play filter as <code>nflwm/seq.py</code>).</p>"""
     script = r"""
@@ -95,7 +95,7 @@ function drawField(t) {
   const defs = el('defs', {}, field), m = el('marker', {id: 'arr', viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto'}, defs);
   el('path', {d: 'M0 0 L10 5 L0 10 z', fill: '#fff'}, m);
   el('ellipse', {cx: fx(own), cy: 65, rx: 9, ry: 6, fill: '#8b4513', stroke: '#fff'}, field);
-  el('text', {x: 20, y: 26, style: 'fill:#fff;font-size:12px'}, field).textContent = `${p.posteam} offense → (blue: line of scrimmage, yellow: first-down line, arrow: where the play ended)`;
+  document.getElementById('tk-fieldcap').textContent = `${p.posteam} on offense, driving left to right. Blue: line of scrimmage · yellow: first-down line · arrow: where the play ended.`;
 }
 const fmt = v => (v === null || v === undefined || v === '') ? '–' : v;
 function dl(id, pairs) { const d = document.getElementById(id); d.innerHTML = '';

@@ -2,7 +2,7 @@
 
 
 def build(d):
-    W, H, L, R, T, B = 980, 380, 52, 120, 16, 34
+    W, H, L, R, T, B = 980, 380, 52, 210, 16, 34
     pts = [p for path in d["paths"].values() for p in path]
     x0, x1 = 0, max(p[0] for p in pts)
     y0 = min(p[1] for p in pts) - 15
@@ -21,7 +21,7 @@ def build(d):
              f'<text x="{X(reg + 0.5) + 4:.1f}" y="{T + 10}" style="fill:var(--muted);font-size:11px">playoffs</text>')
     for w in range(0, x1 + 1, 3):
         g.append(f'<text x="{X(w):.1f}" y="{H - B + 18}" text-anchor="middle">{w}</text>')
-    g.append(f'<text x="{W - R}" y="{H - 4}" text-anchor="end">week</text>')
+    g.append(f'<text x="{W - R + 24}" y="{H - B + 18}" text-anchor="start">week</text>')
     path = lambda p: "M" + " L".join(f"{X(w):.1f} {Y(e):.1f}" for w, e in p)
     for t, p in d["paths"].items():
         if t not in hl:
@@ -30,7 +30,7 @@ def build(d):
     for t, (col, lab) in hl.items():
         p = d["paths"][t]
         g.append(f'<path d="{path(p)}" fill="none" stroke="{col}" stroke-width="2.6"/>')
-        ends.append([Y(p[-1][1]), X(p[-1][0]), col, lab])
+        ends.append([Y(p[-1][1]), X(x1), col, lab])
     ends.sort()
     for i in range(1, len(ends)):  # keep end labels from overlapping
         ends[i][0] = max(ends[i][0], ends[i - 1][0] + 14)

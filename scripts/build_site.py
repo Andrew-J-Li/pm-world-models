@@ -289,7 +289,9 @@ def field_svg(strips, lo, hi, title_left="own goal", title_right="opponent goal"
     for yd in range(10, 100, 10):
         x = fx0 + yd / 100 * (fx1 - fx0)
         num = yd if yd <= 50 else 100 - yd
-        g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 14}" y2="{H - 10}" stroke="#ffffff" stroke-opacity=".55"/>')
+        for i_ in range(len(strips)):  # yard lines only behind each strip, so labels and numbers stay clear
+            y_ = top + i_ * (row_h + gap)
+            g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{y_}" y2="{y_ + row_h}" stroke="#ffffff" stroke-opacity=".55"/>')
         g.append(f'<text x="{x:.1f}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:12px">{num}</text>')
     g.append(f'<text x="{lab_w + ez/2}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:10px">own EZ</text>')
     g.append(f'<text x="{W - ez/2}" y="{H - 14}" text-anchor="middle" style="fill:#fff;font-size:10px">opp EZ</text>')
@@ -652,8 +654,8 @@ def main():
         ratio_series.append({"name": "no regularizer (collapsed), seed 0", "color": "neg", "dash": "4 3", "dots": False,
                              "pts": [[e["epoch"], round(e["rep_val"]["std_min"] / e["rep_val"]["std_mean"], 4)] for e in _none["epochs"] if "rep_val" in e]})
     curves_script = (f"lineChart(document.getElementById('c_train'),{cser(lambda e: e['train']['pred'], True)},{{xlabel:'epoch',ylabel:'train loss'}});"
-                     f"lineChart(document.getElementById('c_val'),{cser(lambda e: e['val_pred_loss'])},{{xlabel:'epoch',ylabel:'val loss'}});"
-                     f"lineChart(document.getElementById('c_wp'),{cser(lambda e: e['probe_val']['wp_probe_val_logloss'])},{{xlabel:'epoch',ylabel:'log loss'}});"
+                     f"lineChart(document.getElementById('c_val'),{cser(lambda e: e['val_pred_loss'])},{{xlabel:'epoch'}});"
+                     f"lineChart(document.getElementById('c_wp'),{cser(lambda e: e['probe_val']['wp_probe_val_logloss'])},{{xlabel:'epoch'}});"
                      f"lineChart(document.getElementById('c_rk'),{cser(lambda e: e['rep_val']['rankme'])},{{xlabel:'epoch',ylabel:'RankMe',ymin:0}});"
                      f"lineChart(document.getElementById('c_sd'),{cser(lambda e: e['rep_val']['std_mean'])},{{xlabel:'epoch',ylabel:'std',ymin:0}});"
                      f"lineChart(document.getElementById('c_ratio'),{json.dumps(ratio_series)},{{xlabel:'epoch',ylabel:'min ÷ mean std',ymin:0}});")

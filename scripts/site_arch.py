@@ -89,15 +89,15 @@ def row(f, x, cy, items, step):
 
 
 def jepa():
-    f = Fig(1060, 520, "JEPA architecture")
+    f = Fig(1060, 560, "JEPA architecture")
     c1, c2 = 160, 420
     f.t(10, 22, "Online path: the game so far, plays 1…t (causal)", anchor="start", size=12, bold=True)
     x = tokens(f, 175, c1)
     p = row(f, x + 30, c1, [("att", 256, "causal\ntransformer", "4 layers · 4 heads\nfeed-forward 1024", "×4"),
                             ("lin", 256, "Layer\nNorm", "", ""), ("out", 256, "z(t)", "game\nso far", ""),
-                            ("op", "+", "horizon e(k)\n(+ play call a(t)\nin the action model)"),
+                            ("op", "+", "+ e(k)"),
                             ("lin", 1024, "Linear", "256→1024\nGELU", ""), ("lin", 1024, "Linear", "1024→1024\nGELU", ""),
-                            ("lin", 256, "Linear", "1024→256", ""), ("op", "+", "residual\n+ z(t)"),
+                            ("lin", 256, "Linear", "1024→256", ""), ("op", "+", "+ z(t)"),
                             ("out", 256, "ẑ(t+k)", "predicted", "")], step=80)
     zx = p[-1]
     f.t(10, 290, "Target path: plays 1…t+k, updated only as a slow average (no gradient)", anchor="start", size=12, bold=True)
@@ -107,7 +107,8 @@ def jepa():
     f.op(lx, ly, "L", "mean squared\nerror")
     f.arrow(lx, c1 + bh(256) / 2 + 30, lx, ly - 14)
     f.arrow(q[-1][1] + 4, c2, lx - 14, ly + 4, dashed=True)
-    f.t(1050, 510, "horizons k ∈ {1, 2, 4, 8, 16, 32} plays · stochastic variant: the last layer outputs 8 Gaussians (mixture density)", anchor="end", size=10, muted=True)
+    f.t(1050, 532, "e(k): learned embedding of the horizon k ∈ {1, 2, 4, 8, 16, 32} plays · + z(t): the predictor outputs a change to z(t)", anchor="end", size=10, muted=True)
+    f.t(1050, 548, "action model: the play call a(t) is also added at the first ⊕ · stochastic variant: the last layer outputs 8 Gaussians (mixture density)", anchor="end", size=10, muted=True)
     return f.svg()
 
 
@@ -160,7 +161,7 @@ def stacked():
         f.arrow(152, 150, 278, y)
         f.box(280, y, 60, 6, "tree", "", "", "trees")
         f.t(350, y + 4, f"{t_} → {d}", anchor="start", size=11)
-        f.arrow(470, y, 588, 150)
+        f.arrow(515, y, 588, 150)
     f.box(590, 150, 60, 11, "tree", "11 features", "out-of-fold")
     f.arrow(652, 150, 712, 150)
     f.t(722, 146, "→ the small per-play MLP", anchor="start", size=12, bold=True)
