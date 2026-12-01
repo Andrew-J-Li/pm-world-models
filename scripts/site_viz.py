@@ -295,6 +295,33 @@ def seasons_section(hrows, num="4"):
             + src("<code>results/eval/season_drift.json</code> (<code>scripts/season_drift.py</code>, D89). Classifier and win-probability model: gradient-boosted trees, game-grouped splits."))
 
 
+def college_section(hrows):
+    r = jl(f"{R}/eval/college_probe.json")
+    if not r or "summary" not in r:
+        return ""
+    S, n = r["summary"], r["summary"]["nfl"]["n"]
+    lab = [("nfl", "NFL only", "every NFL season since 1999", "ref"), ("+weighted", "+ college, weighted by NFL-likeness", "all college plays, down-weighted where the situation is un-NFL-like", "v"),
+           ("+college_all", "+ all college games", "", "v"), ("+top65", "+ college, both teams top 65", "by a college Elo at kickoff", "v"),
+           ("+top25", "+ college, both teams top 25", "", "v"), ("nfl4+college_all", "last 4 NFL seasons + all college", "", "jepa"),
+           ("nfl4", "last 4 NFL seasons only", "", "nv"), ("college_only", "college only", "no NFL games at all", "bad")]
+    rows = sorted(((a, b, S[k]["mean"], c) for k, a, b, c in lab), key=lambda t: t[2])
+    d = lambda k: f"{S[k]['delta_vs_nfl']:+.4f} ± {S[k]['sd']:.4f}, better in {S[k]['better_in']} of {n} seasons"
+    x = S["nfl4+college_all"]
+    a = r["auc_vs_nfl"]
+    return ('<h3 id="college">Would college games help as extra training data?</h3>'
+            "<p>College football has about three times as many games a season. We added it to the same situation-only model, either all of it, only games between strong teams, or weighted by how NFL-like each play's situation is, "
+            f"and scored NFL seasons {r['tests'][0]}–{r['tests'][-1]}.</p>"
+            "<figure>" + hrows(rows, rows[0][2], 0.012)
+            + f"<figcaption>Mean log loss on NFL test seasons {r['tests'][0]}–{r['tests'][-1]} (each trained only on earlier seasons; college data 2008–2021). Bars show the gap to the best row.</figcaption></figure>"
+            + f"<p><b>Reading it.</b> With every NFL season already in the training set, college adds almost nothing: all college games {d('+college_all')}; the NFL-likeness weighting {d('+weighted')}. "
+              f"<b>A quality bar does not help:</b> requiring both teams in the top 65 gives {S['+top65']['delta_vs_nfl']:+.4f} and the top 25 {S['+top25']['delta_vs_nfl']:+.4f}; the stricter the bar, the less data is left. "
+              f"None clears the bar fixed in advance (a gain larger than its season-to-season spread), so college data stays out. "
+              f"It is not useless, though: with only four NFL seasons, adding college recovers most of the missing history ({x['delta_vs_nfl4']:+.4f}, better in {x['better_than_nfl4_in']} of {n}). "
+              f"College alone is {S['college_only']['delta_vs_nfl']:+.4f} worse than NFL data, and college plays are easy to tell from NFL plays by situation alone (AUC {a['college_all']:.2f}; {a['college_top25']:.2f} for top-25 games), "
+              "so the two games are related but not the same.</p>"
+            + src("<code>results/eval/college_probe.json</code> (<code>scripts/college_probe.py</code>, D90, R46). College play-by-play: cfbfastR-data (sportsdataverse)."))
+
+
 def carry_combined(hrows, old_reset, old_carry):
     """Fundamentals: one subsection for 'does team/QB state help' and 'how much carries over the offseason' (was two)."""
     import statistics as st

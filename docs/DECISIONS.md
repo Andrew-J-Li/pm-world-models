@@ -1152,7 +1152,7 @@ more if only games between strong college teams are included?
 **Probe** (`scripts/college_probe.py`):
 - Same simple model as R44: gradient-boosted trees on the game situation only.
 - NFL test seasons 2018–2023 (never 2024+).
-- For test season T: NFL training 1999..T−1; college training 2008..T−1 (cfbfastR-data
+- For test season T: NFL training 1999..T−1; college training 2008..min(T−1, 2021), since the public files end at 2021 (cfbfastR-data
   play-by-play; 2004–2007 only warm up a college Elo).
 
 **Arms**, each scored on the same NFL plays, paired difference vs NFL only:

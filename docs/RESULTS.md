@@ -1276,3 +1276,40 @@ before the test season; extra log loss vs the freshest block; test seasons 2012�
 - 2026: every model, nflfastR Vegas WP included, over-predicts the home team
   (ECE 0.054 GRU, 0.035 Vegas WP). Home teams have under-performed this season (178 games),
   so this is a season effect, not specific to our model.
+
+## R46 — College football as extra training data: real signal, but redundant with full NFL history (D90)
+
+`results/eval/college_probe.json` (`scripts/college_probe.py`). Situation-only gradient-boosted
+WP model; NFL test seasons 2018–2023; NFL training 1999..T−1; college training
+2008..min(T−1, 2021) (the public cfbfastR-data files end at 2021).
+
+| arm | mean log loss | Δ vs NFL only | seasons better |
+|---|---|---|---|
+| NFL only | 0.4893 | — | — |
+| + college, weighted by NFL-likeness | 0.4885 | −0.0008 ± 0.0010 | 5/6 |
+| + all college (is_college input) | 0.4887 | −0.0006 ± 0.0010 | 4/6 |
+| + all college, no flag | 0.4891 | −0.0003 ± 0.0007 | 3/6 |
+| + college, both teams top 65 (Elo at kickoff) | 0.4888 | −0.0006 ± 0.0008 | 4/6 |
+| + college, both teams top 25 | 0.4889 | −0.0004 ± 0.0010 | 4/6 |
+| college only | 0.4991 | +0.0098 ± 0.0034 | 0/6 |
+| last 4 NFL seasons only | 0.4954 | +0.0061 ± 0.0040 | 0/6 |
+| last 4 NFL seasons + all college | 0.4913 | +0.0019 ± 0.0025 | 2/6 |
+
+- Data-starved regime: 4 NFL seasons + college vs 4 NFL seasons alone = −0.0042 ± 0.0022, better
+  in 6/6.
+- AUC of telling college plays from NFL plays by situation: 0.90 (all), 0.90 (top 65),
+  0.93 (top 25).
+- College plays kept per season: about 100–130k, of which about 30k have both teams in the top 65
+  and 6–9k in the top 25.
+
+**Verdict, by the rule fixed in D90:**
+- No arm beats NFL only by more than its paired SD, so college data is not taken into the deep
+  models.
+- A team-quality bar does not help: stricter bars leave less data and smaller gains, and
+  top-team games look no more NFL-like in situation.
+- College data does carry transferable signal: it recovers about two-thirds of the loss from
+  having only 4 NFL seasons. It is redundant once 20+ NFL seasons are available.
+
+**Caveat:** this is a situation-only model. Our deep models' main gain is team/QB strength,
+which college games cannot supply for NFL teams. A different use of college data, as a prior for
+rookies' ratings, was not tested.
