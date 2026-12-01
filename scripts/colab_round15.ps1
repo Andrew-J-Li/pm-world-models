@@ -4,11 +4,12 @@
 #   simple   : per-play MLP: features, + team/QB state, + state + submodel features (D73)
 #   sequence : S5 v2 transformer 256x4, 128x2, 64x1; window MLP k=0, k=1; GRU
 #   JEPA     : EMA no-market; EMA + state; EMA + state with k in {1,2,4}; tuned-MLP readout (val only)
-param([string]$Session = "gpu", [string]$Scratch, [string]$WaitFile)
+param([string]$Session = "gpu", [string]$Scratch, [string]$WaitFile, [string]$SubWaitFile)
 $ErrorActionPreference = "Continue"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 if ($WaitFile) { while (-not (Select-String -Path $WaitFile -Pattern "BOOTSTRAP_DONE" -Quiet)) { Start-Sleep -Seconds 60 } }
+if ($SubWaitFile) { while (-not (Select-String -Path $SubWaitFile -Pattern "SUB_DONE _cv2022" -Quiet)) { Start-Sleep -Seconds 60 } }
 $E = @("--env", "NFLWM_ROOT=/content/work", "--env", "SEQ_DIR=/content/work/data/seq", "--env", "NFLVERSE_DIR=/content/work/data/nflverse")
 foreach ($f in Get-ChildItem nflwm\*.py) { colab upload -s $Session $f.FullName "/content/nflwm/$($f.Name)" | Out-Null }
 foreach ($f in 'train_sup2.py', 'train_jepa.py', 'sweep.py', 'mlp_probe.py', 'mlp_state.py', 'check_causal.py') { colab upload -s $Session "scripts\$f" "/content/$f" | Out-Null }
