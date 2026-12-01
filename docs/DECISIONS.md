@@ -853,3 +853,31 @@ this state".
 - Not causal: calls respond to defensive looks the models cannot see.
 
 **Site.** The Counterfactuals page is merged into Football IQ as a section.
+
+## D80 — Flip consistency, flip ablation and Vegas inputs on the best supervised models (2026-12-01, user-requested)
+
+**Context.**
+- Every final supervised model trains with the home/away flip (random mirror, p = ½, with a flip-flag
+  embedding).
+- Flip was introduced together with the multitask heads and never measured on its own.
+- Nothing enforces p(x) = 1 − p(flip x) for the same game seen both ways.
+
+**Design.** Per-play network (k = 0), GRU and transformer 256×4, on the 4 rolling folds (2020–23),
+one seed per fold, D78 recipe (team/QB state `_qbg`). New tag `_cos_d80`. Six arms:
+- A: flip, no market (rerun of the current recipe as the paired baseline)
+- B: no flip, no market (flip ablation)
+- C: flip, Vegas spread and total as inputs (the spread sign flips with the orientation)
+- D: no flip, Vegas
+- E: A + consistency loss: BCE on both orientations every step + λ·mean((ℓ(x) + ℓ(flip x))²), λ = 1,
+  fixed in advance
+- F: C + consistency loss
+
+**Also logged on every flip model:**
+- the mean and 95th-percentile flip gap |p(x) − (1 − p(flip x))| on val;
+- val log loss with test-time symmetrisation, p_sym = ½[p(x) + 1 − p(flip x)].
+
+**Reading.**
+- Mean Δ over the 4 folds with ± SD and the count of folds won, paired with A on the same fold.
+- Vegas arms are compared descriptively with nflfastR Vegas WP on the same val plays.
+- Any with-Vegas test-set claim would need its own single pre-registered test, which is not part
+  of this study.

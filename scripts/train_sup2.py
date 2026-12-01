@@ -129,14 +129,32 @@ def flip(b, p):
     return b
 
 
+def flip_all(b):
+    """D80: the other orientation of every game in b (flag toggled), for consistency / test-time symmetrisation."""
+    prev = b.get("flip", torch.zeros(b["mask"].shape[0], dtype=torch.long, device=b["mask"].device))
+    c = flip(dict(b), 1.0)
+    c["flip"] = 1 - prev
+    return c
+
+
 def no_vegas(d):
     d["state"][..., SI["spread_line"]] = 0
     d["state"][..., SI["total_line"]] = 0
     return d
 
 
-def losses(model, b, multitask):
-    o = model(b)
+def losses(model, b, multitask, cons=0.0):
+    if cons > 0:  # D80: both orientations every step + logit antisymmetry penalty
+        b2 = flip_all(b)
+        o1, o2 = model(b), model(b2)
+        m = b["mask"]
+        pen = ((o1["win"] + o2["win"]) ** 2)[m].mean()
+        return 0.5 * (losses_o(model, b, multitask, o1) + losses_o(model, b2, multitask, o2)) + cons * pen
+    return losses_o(model, b, multitask, None)
+
+
+def losses_o(model, b, multitask, o):
+    o = model(b) if o is None else o
     m = b["mask"]
     y = b["label"][:, None].expand_as(m).float()
     L = nn.functional.binary_cross_entropy_with_logits(o["win"][m], y[m])
@@ -160,13 +178,17 @@ def losses(model, b, multitask):
 
 
 @torch.no_grad()
-def predict(model, d, bs=256):
+def predict(model, d, bs=256, tta=False):
+    """tta (D80): p_sym = (p(x) + 1 - p(flip x)) / 2, exactly flip-consistent."""
     model.eval()
     out = []
     for i in range(0, len(d["mask"]), bs):
         b = {k: v[i:i + bs].to(dev) for k, v in d.items()}
         b["flip"] = torch.zeros(len(b["mask"]), dtype=torch.long, device=dev)
-        out.append(torch.sigmoid(model(b)["win"]).float().cpu())
+        p = torch.sigmoid(model(b)["win"]).float()
+        if tta:
+            p = 0.5 * (p + 1 - torch.sigmoid(model(flip_all(b))["win"]).float())
+        out.append(p.cpu())
     return torch.cat(out)
 
 
@@ -190,11 +212,12 @@ def main():
     ap.add_argument("--val_only", action="store_true", help="D59 ladder: no test evaluation here")
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
+    ap.add_argument("--cons", type=float, default=0.0, help="D80: flip-consistency penalty weight (both orientations each step)")
     ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -239,7 +262,7 @@ def main():
         for i in range(0, len(perm), 64):
             b = {k: v[perm[i:i + 64]] for k, v in trg.items()}
             b = flip(b, 0.5 if args.flip else 0.0)
-            loss = losses(model, b, args.multitask)
+            loss = losses(model, b, args.multitask, args.cons)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -260,9 +283,19 @@ def main():
                 break
     model.load_state_dict(best_state)
     torch.save(best_state, f"{ROOT}/results/jepa/{tag}.pt")
+    extra = {}
+    if args.flip:  # D80: flip consistency of the selected checkpoint, and test-time symmetrisation (same val plays)
+        m = va["mask"]
+        yv = va["label"][:, None].expand_as(m)[m].float().numpy()
+        p0 = predict(model, va)[m].numpy()
+        pt = predict(model, va, tta=True)[m].numpy()
+        pf = 2 * pt - p0  # = 1 - p(flip x)
+        extra = {"val_ll_tta": M.log_loss(yv, pt), "flip_gap_mean_abs": float(np.abs(p0 - pf).mean()),
+                 "flip_gap_p95": float(np.percentile(np.abs(p0 - pf), 95))}
+        print("FLIPCHK", tag, json.dumps(extra), flush=True)
     if args.val_only:  # D59: rungs are chosen on val; test is scored once at the end (eval_ladder)
         os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
-        json.dump({"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best},
+        json.dump({"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best, **extra},
                   open(f"{ROOT}/results/eval/ladder_{tag}.json", "w"), indent=1)
         print("V2", tag, "val", round(best, 4), "(val only)", flush=True)
         return
