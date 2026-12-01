@@ -240,7 +240,15 @@ def polish():
     BUF["winprob.html"][0] = w_pre + final + cv + what_vegas + older
 
     # ---- Fundamentals: how seasons differ
-    BUF["fundamentals.html"][0] += V.seasons_section(hrows)
+    f = BUF["fundamentals.html"][0]
+    h3a = "<h3>Does it help, and does carrying it over the offseason matter?</h3>"
+    h3b = "<h3>How much of last season should carry over? (four seasons, D74)</h3>"
+    if h3a in f and h3b in f:  # the two carryover subsections said the same thing twice: one chart-led subsection, tables folded
+        i, j = f.index(h3a), f.index(h3b)
+        merged = V.carry_combined(hrows, f[i + len(h3a):j], f[j + len(h3b):])
+        if merged:
+            f = f[:i] + merged
+    BUF["fundamentals.html"][0] = f + V.seasons_section(hrows)
 
     # ---- Markets: chart first, current result first, reference material folded
     m_pre, m_secs = split_sections(BUF["markets.html"][0])

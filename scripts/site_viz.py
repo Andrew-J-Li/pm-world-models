@@ -292,6 +292,42 @@ def seasons_section(hrows, num="4"):
             + src("<code>results/eval/season_drift.json</code> (<code>scripts/season_drift.py</code>, D89). Classifier and win-probability model: gradient-boosted trees, game-grouped splits."))
 
 
+def carry_combined(hrows, old_reset, old_carry):
+    """Fundamentals: one subsection for 'does team/QB state help' and 'how much carries over the offseason' (was two)."""
+    import statistics as st
+    import site_cv as SCV
+    D = SCV.data()
+    m4 = lambda d: st.mean(d.values()) if len(d) == 4 else None
+    rows = [(lab.replace(" (kept)", " · used").replace("1 (full)", "full carry").replace("roster-fitted ≈0.43", "roster-based (≈0.43)"),
+             "of last season's rating kept" if lab[0] in "½⅔¾" else ("ratings carried over unchanged" if lab.startswith("1") else "share of non-QB production still on the roster"),
+             m4(d), "jepa" if "kept" in lab else "v") for lab, d in D["carry"].items() if m4(d)]
+    if m4(D["mlp"]):
+        rows.append(("no team/QB strength", "game situation only", m4(D["mlp"]), "nv"))
+    if len(rows) < 3:
+        return None
+    rows.sort(key=lambda r: r[2])
+    carry = [r[2] for r in rows if r[3] != "nv"]
+
+    def mean3(arm):
+        v = [jl(f"{R}/eval/ladder_v2_s{k}_mt_flip_novegas{arm}_cos.json") for k in range(3)]
+        v = [x["best_val_ll"] for x in v if x]
+        return st.mean(v) if len(v) == 3 else None
+    none, rt, ra = mean3(""), mean3("_state_resetteam"), mean3("_state_resetall")
+    reset = (f" <b>Carrying nothing is harmful.</b> In a separate experiment (transformer, 2023, 3 seeds), restarting every team at the league average each September scored {rt:.4f}, "
+             f"worse than giving the model no team strength at all ({none:.4f}); restarting quarterbacks too was worse again ({ra:.4f}). Early-season ratings from a handful of games are noise without last season as a prior."
+             if none and rt and ra else "")
+    return ("<h3>Does it help, and how much should carry over the offseason?</h3>"
+            "<figure>" + hrows(rows, rows[0][2], 0.025)
+            + "<figcaption>Small MLP, mean validation log loss over four seasons (2020–23, each trained only on earlier seasons; lower is better). Bars show the gap to the best row.</figcaption></figure>"
+            + f"<p><b>Reading it.</b> <b>Knowing current strength is worth about {rows[-1][2] - next(r[2] for r in rows if r[3] == 'jepa'):.3f}</b> with the ⅔ rule we use. "
+              f"<b>How much carries over barely matters:</b> half, two-thirds, three-quarters, full carry and a roster-based rule are all within {max(carry) - min(carry):.4f} of each other, "
+              "and the best value changes from season to season. By the rule fixed in advance, ⅔ stays. The roster-based rule found no link between how much of the roster returns and how much strength persists."
+            + reset + "</p>"
+            + '<details class="fold"><summary>Show both tables (per-season carryover values; the 2023 reset experiment)</summary>'
+            + "<p><b>Carryover values by season (small MLP)</b></p>" + old_carry
+            + "<p><b>Reset experiment (transformer, 2023, 3 seeds)</b></p>" + old_reset + "</details>")
+
+
 CSS = """
 /* site audit (D89): chart blocks */
 .vlegend { font-size: 13px; color: var(--muted); margin-bottom: 8px; line-height: 1.9; }
