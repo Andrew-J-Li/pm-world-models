@@ -231,7 +231,9 @@ def build(ctx):
             ("h_win1", "Window MLP k=1 · + previous token (rung-3A inputs)", "_state_win1", "History ablation (D67)."),
             ("h_win4", "Window MLP k=4 · + last 4 tokens (rung-3A inputs)", "_state_win4", "History ablation (D67)."),
             ("h_win16", "Window MLP k=16 · + last 16 tokens (rung-3A inputs)", "_state_win16", "History ablation (D67)."),
-            ("h_gru", "GRU · 2 layers over the game (rung-3A inputs)", "_state_gru", "History ablation (D67): recurrent instead of attention.")]
+            ("h_gru", "GRU · 2 layers over the game (rung-3A inputs)", "_state_gru", "History ablation (D67): recurrent instead of attention."),
+            ("s5_state_inj", "S5 v2 transformer · rung 3A + in-game injury state", "_state_inj", "D68 ablation: players currently out by position group (parsed from play text, 2005+) and QB changed. Worse on 3/3 seeds; dropped (R29)."),
+            ("s5_state_px", "S5 v2 transformer · rung 3A + previous-play penalty/play-call extras", "_state_px", "D69 ablation: signed penalty yards, side flagged, nullified/declined, category, previous shotgun/no-huddle/dropback/scramble/air yards. Worse on 3/3 seeds; dropped (R30).")]
     for cid, name, arm, summ in arms:
         runs = [jl(f"{R}/eval/ladder_v2_s{i}_mt_flip_novegas{arm}_cos.json") for i in range(3)]
         runs = [r for r in runs if r]

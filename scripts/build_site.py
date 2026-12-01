@@ -214,7 +214,7 @@ def main():
 <p><b>Without market inputs, what helps is knowing who is playing.</b> Each team's current Elo and efficiency, and the active quarterback's form, computed only from earlier games and carried over the offseason, improve the transformer on validation (0.4689 → 0.4650). Resetting those ratings to league average each September is worse than using none. The game's own history does not help: a model that sees only the current play does as well as one that attends to the whole game (R27), and a clock feature adds nothing.</p>
 <p><b>The JEPA is healthy but adds nothing beyond the current state.</b> Without a regulariser it collapses and is worse than an untrained network. With EMA, VICReg or SIGReg it stays healthy, but without market inputs it matches an untrained encoder of the same shape, which already carries the current state almost losslessly. An earlier tie with hand features relied on the spread being inside the tokens.</p>
 <p><b>Counterfactuals:</b> a stochastic world model, on three seeds, finds running and passing at the goal line worth the same on average. The Lynch call stays an illustration.</p>
-{pending("Running: injury state (parsed from play text) and penalty/play-call extras on the best model; smaller models (MLP + team state; transformer size sweep); a JEPA that also sees team/QB state. Then one pre-registered test of three candidates (best simple, best sequence model, best JEPA) on 2024–25 (D71). Earlier test-set numbers on this site are from previous phases and are labelled as such.")}
+{pending("Running (round 15): every shortlisted model refit on four rolling validation seasons (2020–2023, ~1,100 games instead of 285) after an external audit (D72): small MLPs with team/QB state and strictly pre-snap submodel features (pass probability, expected yards, series conversion, drive outcome; D73), transformers of three sizes, a GRU and window models, and JEPAs with and without team/QB state. Then one pre-registered test of three candidates on 2024–25 (D71), plus a prospective check on 2026. Earlier test-set numbers on this site are from previous phases and are labelled as such.")}
 <h2>Pages</h2>
 <div class="pages">
  <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play, how penalties and injuries are encoded, the home/away flip, and the Kalshi extract.</div></a>
@@ -279,7 +279,7 @@ def main():
 <li><b>Coverage rule, fixed in advance:</b> text features are used only in seasons where the parser reads at least 80% of injury mentions (2005+). Earlier seasons are zeroed and flagged unavailable.</li>
 <li><b>Not used: "His return is Questionable/Probable".</b> It appears on 30–48% of injuries up to 2022 and almost never from 2024, so a model would learn a signal that disappears at test time.</li></ol>
 {injury_table}
-<p class="muted">The pregame QB state already follows whoever is actually throwing: at each snap it uses the team's most recent passer in this game. Status: the ablation (best ladder model ± injury state, 3 seeds) is queued. Weekly injury reports (out / doubtful) are not used; they are published before kickoff, so they would be a legal pregame input.</p>"""
+<p class="muted">The pregame QB state already follows whoever is actually throwing: at each snap it uses the team's most recent passer in this game. <b>Result: it made models worse</b> on 2023 validation, both the transformer (0.4650 → 0.4701, 3/3 seeds) and the small MLP (0.4699 → 0.4722), so it is not used (R29, R32). Possible reasons: reporting density drifts with the era, and the features are sparse. Weekly injury reports (out / doubtful) are not used; they are published before kickoff, so they would be a legal pregame input.</p>"""
 
     body += f"""<div class="stats">
  <div class="stat"><div class="v">{nfv['pbp']['rows']:,}</div><div class="k">play-by-play rows, 1999 → 2026 wk 12 ({nfv['pbp']['plays_with_play_type']:,} with a play type)</div></div>
@@ -308,6 +308,7 @@ def main():
 <li><b>Penalty added to a play that stands</b> (e.g. 15-yard unnecessary roughness after a 21-yard catch): the play keeps its type and yards, plus the penalty flag. The penalty yards are not in <code>yards_gained</code>.</li>
 <li><b>Through the next pre-snap state:</b> the enforcement (new field position, down, distance, automatic first down) shows up exactly in the following token's state, so the model always knows <i>where the ball ended up</i>, even though it doesn't know <i>why</i>.</li></ul>
 <p>2026 profile (178 games): 2,498 plays with a penalty, 1,821 of them <code>no_play</code>; 49 declined (still flagged 1). Most common: offensive holding 492, false start 478, defensive pass interference 202, delay of game 154, unnecessary roughness 129.</p>
+<p><b>Tested and dropped:</b> explicit previous-play penalty yards (signed to the team that benefits; declined penalties count as 0, since nflverse still lists yards for them), which side was flagged, nullified-play and declined flags, penalty category, and the previous play's shotgun / no-huddle / dropback / scramble / air yards (D69). They made both the transformer (0.4650 → 0.4704) and the small MLP (0.4699 → 0.4711) worse on 2023 validation (R30, R32), so the models keep the implicit version: where the ball ended up.</p>
 <p class="muted"><b>Not used:</b> penalty type, which team was flagged, and penalty yards. Also, timeouts are <code>no_play</code> rows too (1,325 in 2026). They become tokens with no outcome, which pads the sequence but carries the timeout count change in the next state.</p>
 {injury_html}
 <h2>Data augmentation: home/away flip</h2>
@@ -708,13 +709,23 @@ def main():
              ("s5_state_resetall", "team + QB reset each season", "_state_resetall"), ("s5_jepa_init", "+ JEPA initialisation", "_init_state"),
              ("h_win0", "per-play MLP, this play only (team/QB state)", "_state_win0"), ("h_win1", "window MLP, + previous play", "_state_win1"),
              ("h_win4", "window MLP, last 4 plays", "_state_win4"), ("h_win16", "window MLP, last 16 plays", "_state_win16"),
-             ("h_gru", "GRU over the game", "_state_gru")]
+             ("h_gru", "GRU over the game", "_state_gru"),
+             ("s5_state_inj", "transformer + team/QB state + injury state", "_state_inj"),
+             ("s5_state_px", "transformer + team/QB state + penalty/play-call extras", "_state_px")]
     _lr = [[mcard(lab, cid), " / ".join(f4(x) for x in v), f4(st.mean(v))] for cid, lab, arm in _arms for v in [_lad(arm)] if v]
+    _ms = jl(f"{R}/eval/mlp_state.json")
+    if _ms:
+        for k, lab in (("feat", "small MLP · no-market hand features"), ("feat+state", "small MLP · + team/QB state"),
+                       ("feat+state+injury", "small MLP · + team/QB state + injury"), ("feat+state+penalty/playcall", "small MLP · + team/QB state + penalty/play-call")):
+            if k in _ms["arms"]:
+                v = _ms["arms"][k]["val_per_seed"]
+                _lr.append([mcard(lab, "mlp_novegas"), " / ".join(f4(x) for x in v), f4(st.mean(v))])
     nomarket_val_html = ("<h2>No market inputs: where the models stand on validation</h2>"
                          "<p>Under the no-market rule (D58) every model is selected on 2023 only; none of these has been scored on test. The plain MLP on the no-market hand features scores <b>0.4723</b> on the same validation season. One pre-registered test of three final candidates (best simple, best sequence model, best JEPA) comes at the end (D71).</p>"
                          + table(["model (no market inputs)", "val per seed", "mean"], _lr)
                          + "<p><b>Reading it.</b> Knowing who is playing helps. The reset rows are retrained models whose ratings restart at league average each September (not an inference-time ablation); that hurts more than having no ratings, because early-season ratings from one or two games are noise. Within-game history does not: seeing only the current play (plus its team/QB state and the previous play's outcome) is as good as attending to the whole game. Differences under about 0.002 are within seed noise.</p>"
-                         + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>, R24, R27)")) if _lr else ""
+                         + "<p><b>Why these are screening numbers now.</b> 2023 has only 285 games, so the standard error of a paired difference is about 0.003 and most gaps above are 1–2 standard errors. After an external audit, final selection uses four rolling validation seasons (2020–2023; D72), with the trick-play quarterback fix (a WR or punter who throws no longer becomes the \"active QB\").</p>"
+                         + src("<code>results/eval/ladder_v2_s*_mt_flip_novegas*_cos.json</code> (<code>scripts/train_sup2.py</code>), <code>results/eval/mlp_state.json</code> (<code>scripts/mlp_state.py</code>; reconstructed from the run log after a VM reclaim); R24, R27, R29, R30, R32")) if _lr else ""
     body = head("Win probability · test 2024–25, evaluated once", "With market inputs, every model trails the Vegas-anchored reference",
                 "Same 90,913 plays and 569 games for every row. The label is always the real result.") + LLNOTE
     body += f"""<figure>{legend}{hrows(rows_wp, vegas['log_loss'], 0.045)}<figcaption>Test log loss and its gap above nflfastR's Vegas WP model (lower is better). Bars start at the reference. The pregame-spread-only row is off the scale.</figcaption></figure>
@@ -769,6 +780,9 @@ def main():
             pc_rows += [("trees · situation + shotgun / no-huddle", f'benchmark · pre-snap formation · accuracy {_pb["gbm_situation_plus_shotgun_nohuddle"]["acc"]:.1%}', _pb["gbm_situation_plus_shotgun_nohuddle"]["log_loss"], "ref"),
                         ("nflfastR xpass", f'external benchmark, never a model input · accuracy {_pb["nflfastR_xpass_benchmark_only"]["acc"]:.1%}', _pb["nflfastR_xpass_benchmark_only"]["log_loss"], "ref"),
                         ("trees · situation only", f'benchmark · accuracy {_pb["gbm_situation"]["acc"]:.1%}', _pb["gbm_situation"]["log_loss"], "ref")]
+        _sm = jl(f"{R}/eval/subfeatures_main.json")
+        if _sm:
+            pc_rows.append(("our pass-probability submodel", f'trees · strictly pre-snap: situation + previous play + team/QB strength, no formation · accuracy {_sm["diag"]["p_pass"]["val_acc"]:.1%}', _sm["diag"]["p_pass"]["val_log_loss"], "v"))
         for k in enc:
             r = it[k]["pass_probe_logloss"]
             pc_rows.append((names.get(k, k), "linear probe on the latent", r["latent"], "jepa"))
@@ -782,6 +796,7 @@ def main():
                  + "<figure>" + hrows(pc_rows, ref_pc, 0.15) + "<figcaption>Log loss on pass vs run (lower is better), its gap above the best benchmark, and the typical probability each model gave to the call that was actually made. Accuracy is shown where it was measured.</figcaption></figure>" + LLNOTE)
         body += """<p><b>How to read it.</b> Always guessing the league-wide pass share gives the bottom bar. A linear probe on the 16 pre-snap numbers recovers part of the call (3rd-and-8 is a pass; 1st-and-goal with a late lead is a run). A linear probe on our latents does a bit better because the encoder also carries the previous play. A <b>nonlinear</b> model on the same situation matches nflfastR's dedicated model at about 70% accuracy, and seeing the formation before the snap adds about 3 points.</p>
 <p><b>What "shotgun" and "no-huddle" are.</b> Both are visible to everyone before the snap, so they are legal inputs. <i>Shotgun</i>: the quarterback lines up about five yards behind the center and takes a long snap, instead of standing directly under the center. It gives him time to read the defense, so teams pass far more often from it: in 2023, 69% of shotgun snaps were passes vs 29% under center (25,615 vs 9,859 run/pass snaps). <i>No-huddle</i>: the offense skips the huddle and lines up straight away, usually to hurry (two-minute drill) or to stop the defense substituting. It also leans toward passing: 68% passes vs 57% with a huddle (3,213 no-huddle snaps in 2023). In nflverse both are flags on each play.</p>
+<p><b>Our own strict submodel does best without the formation.</b> Gradient-boosted trees on the pre-snap situation, the previous play and current team/QB strength (nothing about the play being called, not even shotgun) reach 0.559 / 70.0% on 2023, ahead of nflfastR's pass model (0.5645). It is one of the "submodel" features being tested in the small win-probability model (D73, R31).</p>
 <p><b>So the call is predictable to about 70%, and our linear probe understates it.</b> Our probes are linear on purpose (they test what is <i>linearly</i> readable), while pass vs run depends on the situation very nonlinearly. Teams also mix their calls deliberately, so even good models stop around 70–72%. Next: a nonlinear probe on the latents, and pre-snap formation as an input.</p>
 <p><b>The untrained control is as good as the trained EMA JEPA.</b> The previous play rides along in every token, so the extra information is in the inputs, not learned. SIGReg loses some of it. Same pattern as for win probability.</p>"""
 
@@ -888,7 +903,8 @@ def main():
 <li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
-<ul><li>Finish rounds 11–14: injury state, penalty/play-call extras, smaller models, JEPA + team/QB state.</li>
+<ul><li>Done since the last update: injury state and penalty/play-call extras both hurt and were dropped (R29, R30, R32); a strict pre-snap pass-probability submodel beats nflfastR's (R31); the quarterback trick-play fix (D72). The GPU VM was reclaimed mid-sweep, losing the size sweep; it is folded into round 15.</li>
+<li>Round 15: four-fold rolling validation of every shortlisted model, including the stacked small model with submodel features (D73).</li>
 <li><b>Selection on rolling validation (D72):</b> the 2023-only results are screening. Shortlisted models are refit on four blocked folds (validate on 2020, 2021, 2022, 2023; train on everything before), about 1,100 validation games instead of 285, because a 2023-only gain of 0.004 is only ~1.4 standard errors.</li>
 <li>Run the single Holm-corrected test of the three candidates on 2024–25 (D71), and score the same frozen models on <b>2026 weeks 1–12</b> as a prospective check: 2026 has never been used to fit or select anything.</li>
 <li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>

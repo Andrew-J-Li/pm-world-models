@@ -20,7 +20,8 @@
 <li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
-<ul><li>Finish rounds 11–14: injury state, penalty/play-call extras, smaller models, JEPA + team/QB state.</li>
+<ul><li>Done since the last update: injury state and penalty/play-call extras both hurt and were dropped (R29, R30, R32); a strict pre-snap pass-probability submodel beats nflfastR's (R31); the quarterback trick-play fix (D72). The GPU VM was reclaimed mid-sweep, losing the size sweep; it is folded into round 15.</li>
+<li>Round 15: four-fold rolling validation of every shortlisted model, including the stacked small model with submodel features (D73).</li>
 <li><b>Selection on rolling validation (D72):</b> the 2023-only results are screening. Shortlisted models are refit on four blocked folds (validate on 2020, 2021, 2022, 2023; train on everything before), about 1,100 validation games instead of 285, because a 2023-only gain of 0.004 is only ~1.4 standard errors.</li>
 <li>Run the single Holm-corrected test of the three candidates on 2024–25 (D71), and score the same frozen models on <b>2026 weeks 1–12</b> as a prospective check: 2026 has never been used to fit or select anything.</li>
 <li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), cross-game context for the JEPA, a larger market sample.</li></ul>
