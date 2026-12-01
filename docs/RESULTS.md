@@ -830,3 +830,26 @@ The gain comes from the previous play and current team/QB strength.
 
 Out-of-fold features are written for training seasons (4 season blocks) and held-out features
 for 2023–2026. The 2020–22 folds are being built for the D72 rolling selection.
+
+## R32 — Round 13: small MLP + state (D70a); the size sweep was lost to a VM reclaim
+
+`results/eval/mlp_state.json`. Grid-tuned per-play MLP, val 2023, identical plays (46,168), 3 seeds:
+
+| inputs | n | seeds | mean |
+|---|---|---|---|
+| no-market hand features | 18 | 0.4723 / 0.4725 / 0.4733 | 0.4727 |
+| + team/QB state | 34 | 0.4697 / 0.4698 / 0.4701 | **0.4699** |
+| + team/QB + injury | 43 | 0.4729 / 0.4714 / 0.4722 | 0.4722 |
+| + team/QB + penalty/play-call | 58 | 0.4718 / 0.4710 / 0.4706 | 0.4711 |
+
+- Team/QB state helps the simple model too (−0.0028; tight seeds).
+- Injury and extras hurt again, matching the transformer (R29, R30). Two model classes now agree.
+- The base-state file of this comparison (built on the earlier CPU session) was lost with the
+  GPU VM, so the cross-session confound flagged in R30 can't be checked directly. The D72
+  rolling folds use only files built in one session (`_qbg`).
+- **Decision:** injury and extras are dropped from the candidate pools.
+
+**The size sweep (D70b) produced no results:** "Connection was lost", and the GPU VM was
+reclaimed mid-sweep. All S5 v2 checkpoints from rounds 9–13 were lost (result JSONs are in the
+repo; JEPA checkpoints are on Azure). Instead, D72's rolling folds include a fixed small size
+set: 64×1, 128×2, 256×4.

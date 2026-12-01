@@ -1,0 +1,46 @@
+{
+ "source": "reconstructed from the round-13 console log (GPU VM reclaimed before the JSON was downloaded)",
+ "rows": "{'train': 1048608, 'val': 46168}",
+ "arms": {
+  "feat": {
+   "n_inputs": 18,
+   "cfg": "{'hidden': 256, 'drop': 0.1, 'wd': 0.0001}",
+   "val_per_seed": [
+    0.4723,
+    0.4725,
+    0.4733
+   ],
+   "val_mean": 0.47269999999999995
+  },
+  "feat+state": {
+   "n_inputs": 34,
+   "cfg": "{'hidden': 256, 'drop': 0.1, 'wd': 0.01}",
+   "val_per_seed": [
+    0.4697,
+    0.4698,
+    0.4701
+   ],
+   "val_mean": 0.46986666666666665
+  },
+  "feat+state+injury": {
+   "n_inputs": 43,
+   "cfg": "{'hidden': 64, 'drop': 0.5, 'wd': 0.0001}",
+   "val_per_seed": [
+    0.4729,
+    0.4714,
+    0.4722
+   ],
+   "val_mean": 0.4721666666666667
+  },
+  "feat+state+penalty/playcall": {
+   "n_inputs": 58,
+   "cfg": "{'hidden': 64, 'drop': 0.5, 'wd': 0.01}",
+   "val_per_seed": [
+    0.4718,
+    0.471,
+    0.4706
+   ],
+   "val_mean": 0.47113333333333335
+  }
+ }
+}
