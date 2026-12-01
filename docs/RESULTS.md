@@ -943,3 +943,33 @@ idle and were reclaimed, and the CPU VM's submodel files went with them.
   pooled SE ≈ 0.0018, so a tie. Per D74, **⅔ is kept**.
 - There is a weak hint that more carry helps in recent seasons (2021, 2023).
 - Roster continuity: no benefit (consistent with R34).
+
+## R36 — Round 15 sequence pool on 4 rolling folds (D72/D76): history helps; the GRU is the sequence candidate
+
+`results/eval/ladder_v2_s{0..3}_mt_flip_novegas_state_qbg*_cos_cv{2020..2023}.json`. One seed per fold,
+`_qbg` state, D65 schedule. Val log loss:
+
+| model | 2020 | 2021 | 2022 | 2023 | mean | Δ vs per-play k=0 (mean ± SE) |
+|---|---|---|---|---|---|---|
+| transformer 256×4 | 0.4351 | 0.4306 | 0.5240 | 0.4615 | 0.4628 | −0.0039 ± 0.0011 (4/4 better) |
+| GRU 2×256 | 0.4341 | 0.4363 | 0.5226 | 0.4600 | 0.4633 | −0.0035 ± 0.0014 (4/4) |
+| window k=1 | 0.4368 | 0.4359 | 0.5233 | 0.4652 | 0.4653 | −0.0014 ± 0.0003 (4/4) |
+| transformer 128×2 | 0.4364 | 0.4415 | 0.5222 | 0.4616 | 0.4654 | −0.0013 ± 0.0022 |
+| per-play network k=0 | 0.4382 | 0.4364 | 0.5253 | 0.4669 | 0.4667 | – |
+| transformer 64×1 | 0.4424 | 0.4496 | 0.5304 | 0.4707 | 0.4733 | +0.0066 ± 0.0022 |
+
+**Findings:**
+- **Within-game history helps** by ~0.004, consistently across 4 seasons. **This reverses R27's
+  2023-only reading** that k=0 tied the transformer: one season was too noisy, as the audit
+  predicted (D72).
+- **Sequence candidate (D71/D76):** the transformer 256×4 and the GRU are tied (Δ −0.0005,
+  within 1 SE). The pre-registered tie rule picks the simpler model, so **the GRU** (~¼ of the
+  transformer's parameters) is the sequence candidate.
+- **Simple-pool contender** from this round: the per-play network k=0 (0.4667). It is compared
+  with the small MLP (± state ± submodels) when those folds finish.
+
+JEPA fold 2020 (readout, val only; `test` = None as required):
+- no-market EMA: 0.4834
+- EMA + state: 0.4452
+- EMA + state with k ∈ {1, 2, 4}: 0.4436
+- References in the same fold: no-market features MLP 0.4814; small MLP + state 0.4412 (R35).
