@@ -24,10 +24,10 @@ $folds = @(2020, 2021, 2022, 2023)
 # pull every result file of a fold back to the repo right away (a reclaimed VM loses only what is unsaved)
 function Save-Fold([string]$y, [string]$what) {
   $pk = Join-Path $Scratch "pk.py"
-  "import glob,tarfile,os; fs=[f for f in glob.glob('/content/work/results/eval/*cv$y*.json')+glob.glob('/content/work/results/jepa/*cv$y.json')]; t=tarfile.open('/content/r_$what_$y.tgz','w:gz'); [t.add(f, arcname=os.path.relpath(f,'/content/work')) for f in fs]; t.close(); print('PACKED', len(fs))" | Out-File -Encoding ascii $pk
+  "import glob,tarfile,os; fs=[f for f in glob.glob('/content/work/results/eval/*cv$y*.json')+glob.glob('/content/work/results/jepa/*cv$y.json')]; t=tarfile.open('/content/r_$($what)_$y.tgz','w:gz'); [t.add(f, arcname=os.path.relpath(f,'/content/work')) for f in fs]; t.close(); print('PACKED', len(fs))" | Out-File -Encoding ascii $pk
   colab exec -s $Session -f $pk 2>&1 | Select-String "PACKED|not found"
   $l = Join-Path $Scratch "r_$($what)_$y.tgz"
-  colab download -s $Session "/content/r_$what_$y.tgz" $l | Out-Null
+  colab download -s $Session "/content/r_$($what)_$y.tgz" $l | Out-Null
   if (Test-Path $l) { tar -xzf $l -C $repo; Remove-Item -LiteralPath $l -Force; Write-Output "saved $what $y" } else { Write-Output "SAVE FAILED $what $y" }
 }
 # ---------- simple (per-play MLP), per fold
