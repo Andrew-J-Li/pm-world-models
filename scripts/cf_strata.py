@@ -44,6 +44,7 @@ def main():
         d = pl.read_parquet(f).with_columns(pl.col("play_id").cast(pl.Int64)).join(sub, on=["game_id", "play_id"], how="left")
         r = {"coverage_p_pass": float(d["p_pass"].is_not_null().mean()), "all": summarise(d),
              "mixed": summarise(d.filter(pl.col("p_pass").is_between(LO, HI))),
+             "mixed_narrow_35_65": summarise(d.filter(pl.col("p_pass").is_between(0.35, 0.65))),  # secondary (D85)
              "pass_heavy": summarise(d.filter(pl.col("p_pass") > HI)), "run_heavy": summarise(d.filter(pl.col("p_pass") < LO))}
         out["models"][name] = r
         print("STRATA", name, json.dumps({k: (v.get("mean_dwp_pts"), v.get("n_snaps")) if isinstance(v, dict) else v for k, v in r.items()}), flush=True)

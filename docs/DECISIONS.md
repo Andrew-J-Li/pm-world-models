@@ -992,3 +992,53 @@ replacing the fixed ⅔ carry for Elo only (the team rates keep ⅔).
   batch rows too.
 - Empirical check: the flag embedding should keep a non-zero home edge under E. The val
   home-win rate vs the mean prediction will be reported for A, E and G.
+
+## D85 — Response to the second external review (2026-12-01)
+
+Each point was checked against the code and data.
+
+**Rejected, with evidence:**
+- **"1-minute candle lookahead" (R41).**
+  - Candles are matched at a period end at or before the snap, and `time_of_day` is the snap.
+  - Tape and candle score identically on the same plays (R41 check, R42 section).
+  - The gap is not an artefact.
+- **"Consistency penalty uses log loss and pushes toward certainty."** ℓ is the win logit
+  (`o["win"]`), not a loss.
+- **"Consistency forces home-field advantage to 0."**
+  - The flip flag identifies which slot is the real home team, so the Bayes-optimal predictor
+    satisfies the antisymmetry exactly (D84).
+- **"D83 regresses on a noisy end-of-season Elo."** Already replaced by the direct
+  downstream-loss fit (D84).
+- **"D81's EPA arm breaks the ban."**
+  - The ban covers current-play model outputs.
+  - EPA from past games is a secondary arm, labelled as such.
+  - nflfastR's models were built in 2020 (R41 note), before every evaluation season.
+- **"Replace JEPA with a terminal-margin head."** The supervised candidates already train a
+  final-margin head (81 bins) plus next-play yards and events.
+- **"Market-making study."** Out of scope: markets are benchmarks only.
+
+**Accepted and acted on:**
+- **The flip flag is only an output intercept.** It is added after the encoder and feeds a
+  linear win head, so the learned home-field advantage is a constant logit shift and cannot
+  shrink as the clock runs out.
+  - New D80 arms: `--flip_in`, with the flag as a per-token input to the encoder, alone and with
+    the consistency loss.
+- **Leverage-stratified evaluation.** Done descriptively on the saved final-test predictions
+  (R42). The gain is concentrated in competitive states; there is none late in close games and
+  a small loss in garbage time.
+- **Common-support counterfactuals.** 0.25–0.75 stays the pre-set band; 0.35–0.65 is added as
+  a secondary band (`cf_strata.py`).
+- **Test contamination (R18).**
+  - Agreed: 2024–25 is not untouched; it is disclosed in the audit summary.
+  - 2026 is clean and reproduces the ordering and effect size.
+  - Next step: a prospective extension through the end of the 2026 season.
+    - The final checkpoints were not kept (ephemeral VMs), so this needs a pre-registered
+      replicate retrain (same config and seeds), with checkpoints saved, scored once on
+      weeks 13+.
+
+**Deferred (noted in Limits):**
+- Era and rule-regime indicators (2011 kickoff, 2015 PAT, 2023–24 kickoff rules).
+- Personnel-group controls for counterfactuals (2016+ only).
+- Unit-level ridge or Kalman ratings including defence.
+- Flip augmentation for the JEPA.
+- More than one seed per fold.

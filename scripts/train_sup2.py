@@ -66,8 +66,11 @@ def game_margins(seasons):
 
 
 class V2(nn.Module):
-    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0, width=256, layers=4, call=False):
+    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0, width=256, layers=4, call=False,
+                 flip_in=False):
         super().__init__()
+        self.flip_in = flip_in  # D85: flip flag as a per-token INPUT, so home-field advantage can interact with clock/score
+        n_extra = n_extra + (1 if flip_in else 0)
         # D70 size sweep: width x layers (heads fixed at 4)
         self.enc = PlayEncoder(n_players, n_teams, width, layers, 4, use_players=False, use_teams=False, dropout=0.3,
                                no_vegas=no_vegas, n_extra=n_extra, arch=arch, window=window)
@@ -93,7 +96,13 @@ class V2(nn.Module):
         return {"q_win": self.q_win(g).squeeze(-1), "q_evt": self.q_evt(g), "q_yds": self.q_yds(g)}
 
     def forward(self, b):
-        h = self.enc(b) + self.flip_emb(b["flip"])[:, None]
+        if self.flip_in:
+            T = b["mask"].shape[1]
+            fl = b["flip"].float()[:, None, None].expand(-1, T, 1)
+            b = {**b, "xstate": torch.cat([b["xstate"].float(), fl], -1) if "xstate" in b else fl}
+            h = self.enc(b)
+        else:
+            h = self.enc(b) + self.flip_emb(b["flip"])[:, None]
         out = {"win": self.win(h).squeeze(-1)}
         if self.multitask:
             out.update(margin=self.margin(h), yds=self.yds(h), evt=self.evt(h))
@@ -213,12 +222,13 @@ def main():
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
     ap.add_argument("--cons", type=float, default=0.0, help="D80: flip-consistency penalty weight (both orientations each step)")
+    ap.add_argument("--flip_in", action="store_true", help="D85: flip flag fed into the encoder (context-dependent HFA)")
     ap.add_argument("--both_views", action="store_true", help="D80 control: both orientations every step, no penalty")
     ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{'_fin' if args.flip_in else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -245,7 +255,7 @@ def main():
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
-    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers, args.call_head).to(dev)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers, args.call_head, args.flip_in).to(dev)
     n_used = sum(p.numel() for n_, p in model.named_parameters() if "e_player" not in n_ and "e_team" not in n_)
     print("PARAMS used", n_used, "(excl. unused player/team tables)", flush=True)
     if args.init_jepa:

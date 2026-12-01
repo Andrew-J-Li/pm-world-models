@@ -1132,3 +1132,42 @@ nflfastR's `wp_model` and `wp_model_spread` ship as serialized XGBoost objects i
 `fastrmodels` (CRAN releases 2025-05-15 and 2026-02-07). Their documented build code is the
 Open Source Football post of 2020-09-28, so they were trained before our 2024–26 evaluation
 seasons. We have not verified that the 2025/2026 releases contain byte-identical objects.
+
+## R42 — Where the final-test gain lives: leverage strata (D85, descriptive)
+
+`results/eval/final_leverage.json` (`scripts/final_leverage.py`). Computed from the saved
+one-shot predictions after the final test, so it changes no selection.
+- Strata use nflfastR's no-market WP as an external reference, not our own predictions.
+- Δ is vs the hand-feature MLP, paired game bootstrap.
+
+| stratum (2024–25) | plays | GRU | per-play | JEPA | MLP | GRU − MLP [95% CI] |
+|---|---|---|---|---|---|---|
+| all | 90,913 | 0.4552 | 0.4601 | 0.4621 | 0.4834 | −0.028 [−0.044, −0.013] |
+| competitive (ref WP 20–80%) | 56,559 | 0.6022 | 0.6089 | 0.6055 | 0.6462 | −0.044 [−0.067, −0.023] |
+| **late & close (4th/OT, ref WP 20–80%)** | 8,246 | 0.6190 | 0.6341 | 0.6281 | 0.6236 | **−0.005 [−0.024, +0.014]** |
+| **garbage (ref WP < 3% or > 97%)** | 10,964 | 0.0283 | 0.0280 | 0.0326 | 0.0244 | **+0.004 [−0.001, +0.007]** |
+
+**2026 shows the same pattern:**
+- late & close: GRU +0.000 [−0.027, +0.029];
+- garbage: GRU +0.007 [+0.005, +0.010], significantly worse;
+- competitive: GRU −0.047 [−0.085, −0.011].
+
+**Finding:**
+- The whole no-market gain is in competitive states, mostly before the 4th quarter, where
+  knowing team and QB strength matters.
+- In late, close games, our models are no better than the hand-feature MLP or nflfastR. The
+  per-play network is +0.010 worse there.
+- In garbage time they are slightly *underconfident*: worse than the MLP, significantly so in
+  2026.
+- So the reported gain should not be read as better late-game decision modelling.
+- Follow-up candidates: late-game calibration, and home-field advantage that can interact with
+  the clock (D85 arm `--flip_in`). Neither changes the R40 result.
+
+### R41 check (D85): no candle lookahead
+
+On identical plays (weeks 2–5, 7,483 plays), the Kalshi 1-minute candle mid and the exact
+bid/ask tape score the same: 0.5489 vs 0.5489, candle − tape Δ [−0.0010, +0.0008].
+- Candles are taken at a period end at or before the snap (`time_of_day` is the snap; R26), so
+  they are stale, never ahead.
+- The early-weeks result where models beat the Kalshi mid is a property of that sample
+  (early-season, upset-heavy), not of timestamp quality.

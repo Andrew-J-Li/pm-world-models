@@ -36,7 +36,7 @@ foreach ($f in Get-ChildItem nflwm\*.py) { colab upload -s $SESS $f.FullName "/c
 foreach ($f in 'train_sup2.py', 'train_jepa.py', 'sweep.py', 'mlp_probe.py', 'cf_sup.py', 'counterfactual.py') { colab upload -s $SESS "scripts\$f" "/content/$f" | Out-Null }
 $base = "--multitask --val_only --cosine --patience 8 --tag_suffix _cos_d80 --state --state_set all --xstate_tag _qbg"
 # arms: A flip+noVegas (baseline, rerun for TTA), B noflip+noVegas, C flip+Vegas, D noflip+Vegas, E A+consistency, F C+consistency
-$armArgs = @("--flip --no_vegas", "--no_vegas", "--flip", "", "--flip --no_vegas --cons 1", "--flip --cons 1", "--flip --no_vegas --both_views")
+$armArgs = @("--flip --no_vegas", "--no_vegas", "--flip", "", "--flip --no_vegas --cons 1", "--flip --cons 1", "--flip --no_vegas --both_views", "--flip --no_vegas --flip_in", "--flip --no_vegas --flip_in --cons 1")
 $archs = @("--arch window --window 0", "--arch gru", "")
 colab restart-kernel -s $SESS 2>&1 | Out-Null
 Write-Output "=== smoke (consistency + TTA)"
@@ -45,11 +45,11 @@ $i = 0
 foreach ($y in 2020, 2021, 2022, 2023) {
   $r = @(); foreach ($aa in $armArgs) { foreach ($ar in $archs) { $r += "--seed $i $base $aa $ar" } }
   colab restart-kernel -s $SESS 2>&1 | Out-Null
-  Write-Output "=== fold $y (21 runs)"
+  Write-Output "=== fold $y (27 runs)"
   colab exec -s $SESS -f scripts\sweep.py --timeout 0 @E --env "VAL_SEASON=$y" --env ("SWEEP=" + ($r -join ";")) --env "PAR=3" --env "BLOCK=1" --env "SCRIPT=/content/train_sup2.py" --env "ARGS_ENV=SUP_ARGS" 2>&1 | Select-Object -Last 2
-  foreach ($arm in "_flip_novegas", "_novegas", "_flip", "") { foreach ($cs in "", "_cons1", "_both") { foreach ($a in "_win0", "_gru", "") {
+  foreach ($arm in "_flip_novegas", "_novegas", "_flip", "") { foreach ($cs in "", "_cons1", "_both", "_fin", "_cons1_fin") { foreach ($a in "_win0", "_gru", "") {
     if ($cs -eq "_cons1" -and $arm -notmatch "_flip") { continue }
-    if ($cs -eq "_both" -and $arm -ne "_flip_novegas") { continue }
+    if ($cs -in "_both", "_fin", "_cons1_fin" -and $arm -ne "_flip_novegas") { continue }
     $t = "v2_s$($i)_mt$($arm)_state_qbg$($a)_cos_d80$($cs)_cv$y"
     colab download -s $SESS "/content/work/results/eval/ladder_$t.json" "results\eval\ladder_$t.json" | Out-Null
     if (Test-Path "results\eval\ladder_$t.json") { Write-Output "GOT $t" } else { Write-Output "MISSING $t" }
