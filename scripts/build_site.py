@@ -19,7 +19,7 @@ OUT = "site"
 BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
          ("winprob.html", "Win probability"), ("jepa.html", "JEPA"), ("football.html", "Football IQ"),
-         ("counterfactuals.html", "Counterfactuals"), ("markets.html", "Markets"), ("models.html", "Models"),
+         ("markets.html", "Markets"), ("models.html", "Models"),
          ("audit.html", "Audit trail"), ("limits.html", "Limits")]
 FOOT = ("nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 "
         "(each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market "
@@ -400,8 +400,7 @@ def main():
  <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What is predictable before any model: state sufficiency, the value of the Vegas line, how fast Kalshi reprices a touchdown, and current team/QB strength.</div></a>
  <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, how it is trained, what the latent knows, every run.</div></a>
  <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP, the markets as WP models, and the no-market ladder on validation.</div></a>
- <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes and play-call anticipation, vs real outcomes.</div></a>
- <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Run vs pass at the goal line with a stochastic world model, and the Super Bowl XLIX call.</div></a>
+ <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes, play-call anticipation, and counterfactuals: run vs pass at the goal line and the Super Bowl XLIX call.</div></a>
  <a href="markets.html"><div class="t">Markets</div><div class="d">Kalshi and Polymarket as win-probability models, how fast they reprice a touchdown, what a trade costs, and the backtest.</div></a>
  <a href="audit.html"><div class="t">Audit trail</div><div class="d">The decisions that shaped the results, both external audits, and every correction.</div></a>
  <a href="models.html"><div class="t">Models</div><div class="d">One card per model behind every number: architecture, inputs, training, results.</div></a>
@@ -699,7 +698,7 @@ def main():
 <li><b>Stochastic version.</b> One football play can end in very different places (touchdown or interception). A single predicted state would average them into something that never happens. The mixture-density predictor instead outputs 8 weighted Gaussians over the next latent, and we draw 64 samples from it.</li>
 <li><b>Asking "what if".</b> Take the real state z<sub>t</sub> before the snap. Predict the next state once with the call that was made and once with a different call (swap a<sub>t</sub>). Read each predicted state with the win-probability probe, averaging over the 64 samples. The difference is the model's estimate of what the other call was worth, one play ahead.</li>
 <li><b>Checks.</b> On 2023, does the predictor use the call at all? Its next-state error drops 10–21% compared with a shuffled call, and its predicted next-state WP tracks the actual next-state WP (correlation 0.90–0.98). Seeds must agree before a counterfactual is reported.</li></ol>
-<p class="muted">Results: <a href="counterfactuals.html">Counterfactuals page</a>; model cards: {mcard("stochastic action JEPA", "act_mdn")}, {mcard("deterministic EMA + action", "act_ema")}. A model counterfactual is not a causal estimate: calls are chosen against defensive looks the model can't see. These action models predate the no-market and no-identity rules.</p>"""
+<p class="muted">Results: <a href="football.html#counterfactuals">counterfactuals on the Football IQ page</a>; model cards: {mcard("stochastic action JEPA", "act_mdn")}, {mcard("deterministic EMA + action", "act_ema")}. A model counterfactual is not a causal estimate: calls are chosen against defensive looks the model can't see. These action models predate the no-market and no-identity rules.</p>"""
     _nm = jl(f"{R}/eval/mlp_probe_grid_nomarket.json") or {"ckpts": {}}
     pipeline_html = f"""<h2>How the current JEPA is trained, step by step</h2>
 <p class="muted">Model: <code>{cur_tags[0]}</code>. {"No market inputs: spread and total are zeroed inside the encoder (D58). Seeds " + ", ".join(t.split("_")[1][1:] for t in cur_tags) + "." if done_runs else "Single seed, with market inputs."}</p>
@@ -994,7 +993,7 @@ def main():
         body += "<p class=\"muted\">|correlation| between each principal component and a football variable (2023 tokens). The field sweep edits one play while the game history stays fixed, so it is off-distribution. Probes show decodability, not that the model uses the variable.</p>"
     else:
         body += pending("Running (queued after the deep-transformer round): a field-value sweep drawn on a football field next to real 2023 outcomes, a touchdown-probability map by down and yard line, play-call anticipation by down and distance, and what the latent's main directions encode. Each comes with an untrained-encoder control.")
-    page("football.html", body, tok_script)
+    fb_body, fb_script = body, tok_script
 
     # ================= counterfactuals
     crow = []
@@ -1009,14 +1008,14 @@ def main():
     s2 = [jl(f"{R}/analysis/cf_ema_s{s}_act_mdn8_lam1.0_m0.996_all.json") for s in range(3)]
     det = {"EMA": cf.get("ema_s0_act_lam1.0_m0.996"), "SIGReg": cf.get("sigreg_s0_act_lam1.0")}
     sgn = lambda x: f'<span class="{"pos" if x > 0 else "neg"}">{x*100:+.0f}</span>'
-    body = head("Action-conditioned world model", "At the goal line, running and passing are worth the same",
-                "What if Seattle had handed it to Lynch? Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.")
+    body = ('<h2 id="counterfactuals">Counterfactuals: at the goal line, running and passing are worth the same</h2>'
+            "<p>What if Seattle had handed it to Lynch? Super Bowl XLIX, 2nd-and-goal at the New England 1, 0:26 left. Seattle passed and was intercepted.</p>")
     body += """<p><b>How it works.</b> The JEPA's predictor is also given the play call (type, run gap, pass depth and direction, shotgun, ball carrier or target), so we can ask "what state follows if they run instead?" and read the predicted next state with a win-probability probe.</p>
 <p><b>What this is not:</b> a causal estimate. Play calls are chosen against defensive looks the model cannot see, so the comparison is between the model's predictions, not between real interventions. These models predate the no-market rule (D58) and keep team/player identity inputs (D61), so they are a case study, not part of the final candidates.</p>"""
     if all(s2):
         gl = [[mcard(f"seed {i}", "act_mdn"), f'{x["goal_line"]["mean_dWP_run_minus_pass"]*100:+.2f}',
                f'[{x["goal_line"]["ci95"][0]*100:+.2f}, {x["goal_line"]["ci95"][1]*100:+.2f}]', f'{x["goal_line"]["share_run_better"]:.1%}'] for i, x in enumerate(s2)]
-        body += ("<h2>All goal-line snaps, 2024–25 (pre-registered)</h2>"
+        body += ("<h3>All goal-line snaps, 2024–25 (pre-registered)</h3>"
                  "<p>Every goal-to-go snap with 2 or fewer yards to go (1,099 snaps, 432 games). A stochastic predictor (8-component mixture density) samples 64 possible next states for each call, and the win probability is averaged over them.</p>"
                  + table(["model", "ΔWP run − pass (pts)", "95% CI", "snaps where run is better"], gl)
                  + "<p><b>The three seeds agree on a null:</b> running and passing are worth the same to within about half a win-probability point. That is what you'd expect if teams mix their calls well: at equilibrium, neither call should be better on average.</p>")
@@ -1028,7 +1027,7 @@ def main():
                 d = det[k]["lynch"]["counterfactuals"].get(n) if det[k] else None
                 row.append(sgn(d["delta_vs_actual_k1"]) if d else "–")
             lr.append(row)
-        body += ("<h2>The Lynch call itself</h2><p>Change in Seattle's win probability one play ahead versus the actual pass, in percentage points.</p>"
+        body += ("<h3>The Lynch call itself</h3><p>Change in Seattle's win probability one play ahead versus the actual pass, in percentage points.</p>"
                  + table(["counterfactual", mcard("stochastic s0", "act_mdn"), "s1", "s2", mcard("deterministic EMA", "act_ema"), mcard("deterministic SIGReg", "act_sigreg")], lr)
                  + "<p><b>Reading it.</b> Lynch up the middle from shotgun is positive on every stochastic seed (+6 to +15). The other run variants flip sign across seeds. The two earlier deterministic models disagree with each other in sign (−31 vs +14), because a single \"expected next state\" averages a touchdown and a turnover into a state that is neither. The play stays an illustration; the pooled goal-line result above is the finding.</p>")
     vrow = []
@@ -1037,11 +1036,11 @@ def main():
         if x:
             vv = x["validation"]
             vrow.append([mcard(lab, cid), f'{vv["action_mse_reduction_pct"]:.1f}%', f'{vv["corr_wp_pred_vs_actual_next"]:.2f}'])
-    body += ("<h2>Do the models use the play call? (validation, 2023)</h2>"
+    body += ("<h3>Do the models use the play call? (validation, 2023)</h3>"
              + table(["model", "next-state error cut vs a shuffled call", "corr(predicted, actual next WP)"], vrow)
              + "<p>All five use the call and track the real next state. This shows the predictions are good on average; it does not show that the <i>difference</i> between two calls is right, which is why the seeds' agreement matters.</p>"
              + src("checkpoints <code>ema_s{0,1,2}_act_mdn8_lam1.0_m0.996</code>, <code>ema_s0_act_lam1.0_m0.996</code>, <code>sigreg_s0_act_lam1.0</code>; <code>results/analysis/cf_*.json</code> (<code>scripts/counterfactual.py</code>, R8, R17)"))
-    page("counterfactuals.html", body)
+    page("football.html", fb_body + body, fb_script)
 
     # ================= kalshi
     body = head("Kalshi", "Can a WP model beat the NFL moneyline?",

@@ -40,6 +40,9 @@ dev = "cuda" if torch.cuda.is_available() else "cpu"
 KEYS = ["state", "prev_cat", "prev_num", "prev_players", "act_cat", "act_players", "mask",
         "label", "teams"]
 K1, K2 = Mdl.HORIZONS.index(1), Mdl.HORIZONS.index(2)
+CFG = json.load(open(f"{ROOT}/results/jepa/{CKPT}.json"))["args"]
+XT = CFG.get("xstate_tag", "") if CFG.get("state") else None   # D79: current team/QB state inputs
+NOPLAY = CFG.get("no_players", False)                           # D79: no identity in the call either
 
 
 def load_seq(seasons):
@@ -48,16 +51,21 @@ def load_seq(seasons):
     for k in KEYS:
         if d[k].dtype in (torch.int16, torch.int32, torch.int8) and k != "label":
             d[k] = d[k].long()
+    if XT is not None:
+        d["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate{XT}_{s}.npz")["xstate"] for s in seasons]).astype(np.float32))
+    if NOPLAY:
+        d["act_players"] = torch.zeros_like(d["act_players"])
     return d, np.concatenate([p["game_id"] for p in parts]), np.concatenate([p["play_id"] for p in parts])
 
 
 def load_model():
     vocab = json.load(open(f"{SEQ}/vocab.json"))
-    cfg = json.load(open(f"{ROOT}/results/jepa/{CKPT}.json"))["args"]
+    cfg = CFG
+    n_extra = len(json.load(open(f"{SEQ}/xstate{XT}_meta.json"))["features"]) if XT is not None else 0
     assert cfg["action"], "counterfactuals need an --action checkpoint"
     m = Mdl.JEPA(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, reg=cfg["reg"], d=cfg["d"],
                  layers=cfg["layers"], action=True, use_players=not cfg["no_players"],
-                 use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False)).to(dev)
+                 use_teams=not cfg.get("no_teams", False), mdn=cfg.get("mdn", 0), no_vegas=cfg.get("no_vegas", False), n_extra=n_extra).to(dev)
     m.load_state_dict(torch.load(f"{ROOT}/results/jepa/{CKPT}.pt", map_location=dev))
     return m.eval(), vocab
 
@@ -151,9 +159,20 @@ def validate(model, wp):
 
 def act(type_, gap="<none>", loc="<none>", length="<none>", shotgun=0, carrier=0, target=0, passer=0):
     v = lambda vocab, x: vocab.index(x)
+    if NOPLAY:
+        carrier = target = passer = 0
     cat = torch.tensor([[v(S.PLAY_TYPE_VOCAB, type_), v(S.RUN_GAP_VOCAB, gap), v(S.LOC_VOCAB, loc),
                          v(S.PASS_LEN_VOCAB, length), shotgun]], device=dev)
     return cat, torch.tensor([[carrier, target, passer]], device=dev)
+
+
+CALLS_NOID_SPEC = {  # shared with scripts/cf_sup.py
+    "run up the middle (guard), under center": dict(type_="run", gap="guard", loc="middle", shotgun=0),
+    "run up the middle (guard), shotgun": dict(type_="run", gap="guard", loc="middle", shotgun=1),
+    "run off right tackle, under center": dict(type_="run", gap="tackle", loc="right", shotgun=0),
+    "pass deep (shotgun)": dict(type_="pass", loc="middle", length="deep", shotgun=1),
+}
+CALLS_NOID = {}
 
 
 def lynch(model, wp, vocab):
@@ -178,13 +197,17 @@ def lynch(model, wp, vocab):
     actual = act("pass", loc="right", length="short", shotgun=1,  # play was "short right"
                  target=pidx(play["receiver_player_id"][0]), passer=pidx(play["passer_player_id"][0]))
     cfs = {
-        "actual: Wilson short pass middle (shotgun)": actual,
+        "actual: Wilson short pass right (shotgun)": actual,
+        "short pass middle (shotgun)": act("pass", loc="middle", length="short", shotgun=1, target=1, passer=1),
         "Lynch run, middle (guard), shotgun": act("run", gap="guard", loc="middle", shotgun=1, carrier=pidx(lynch_id)),
         "Lynch run, middle (guard), under center": act("run", gap="guard", loc="middle", shotgun=0, carrier=pidx(lynch_id)),
         "Lynch run, off tackle right": act("run", gap="tackle", loc="right", shotgun=0, carrier=pidx(lynch_id)),
         "generic run, middle (unknown back)": act("run", gap="guard", loc="middle", shotgun=0, carrier=1),
         "QB sneak-style run (Wilson)": act("run", gap="middle", loc="middle", shotgun=0, carrier=pidx(play["passer_player_id"][0])),
     }
+    if NOPLAY:  # D79: identity-free models cannot know who carries the ball
+        cfs = {k: v for k, v in cfs.items() if k.startswith(("actual", "short pass"))}
+        cfs.update(CALLS_NOID)
     out = {"play": play["desc"][0], "lynch_id": lynch_id, "lynch_in_vocab": lynch_id in pv,
            "pre_snap_wp_SEA": p0, "counterfactuals": {}}
     for name, (c, p) in cfs.items():
@@ -194,7 +217,7 @@ def lynch(model, wp, vocab):
             r[f"wp_{kname}"] = float(ws.mean())
             r[f"wp_{kname}_p05_p95"] = [float(np.percentile(ws, 5)), float(np.percentile(ws, 95))]
         out["counterfactuals"][name] = r
-    base = out["counterfactuals"]["actual: Wilson short pass middle (shotgun)"]
+    base = out["counterfactuals"]["actual: Wilson short pass right (shotgun)"]
     for r in out["counterfactuals"].values():
         r["delta_vs_actual_k1"] = r["wp_k1"] - base["wp_k1"]
         r["delta_vs_actual_k2"] = r["wp_k2"] - base["wp_k2"]
@@ -238,6 +261,7 @@ def goal_line(model, wp, vocab, seasons=(2024, 2025), n=64):
 
 
 def main():
+    CALLS_NOID.update({k: act(**v) for k, v in CALLS_NOID_SPEC.items()})
     model, vocab = load_model()
     wp, pinfo = fit_probe(model)
     report = {"ckpt": CKPT, "probe": pinfo, "validation": validate(model, wp)}

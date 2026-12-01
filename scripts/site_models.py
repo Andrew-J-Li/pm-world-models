@@ -176,7 +176,7 @@ def build(ctx):
                                         ("act_mdn", "EMA + mixture-density action predictor (stochastic)", [f"ema_s{s}_act_mdn8_lam1.0_m0.996" for s in range(3)],
                                          "Used for the R17 goal-line and Lynch counterfactuals; WP averaged over 64 sampled futures.", "R17")):
         c = jepa_card(cid, name, tags, summ + " Predictor also receives play t's call (type, run gap, location, pass depth, shotgun, carrier/target/passer).",
-                      [("Counterfactual results", "see the Counterfactuals page", rsec)])
+                      [("Counterfactual results", "see the counterfactuals section of the Football IQ page", rsec)])
         if c:
             cards.append(c)
     sups = ctx.get("sups", {})

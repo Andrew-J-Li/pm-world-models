@@ -30,7 +30,7 @@ import torch.nn as nn  # noqa: E402
 from nflwm import features as F  # noqa: E402
 from nflwm import metrics as M  # noqa: E402
 from nflwm.model import PlayEncoder  # noqa: E402
-from nflwm.seq import STATE_COLS  # noqa: E402
+from nflwm.seq import STATE_COLS, PLAY_TYPE_VOCAB, RUN_GAP_VOCAB, LOC_VOCAB, PASS_LEN_VOCAB  # noqa: E402
 
 ROOT = os.environ.get("NFLWM_ROOT", "/content/work")
 SEQ = os.environ.get("SEQ_DIR", f"{ROOT}/data/seq")
@@ -43,12 +43,14 @@ YDS_EDGES = torch.tensor([-5, 0, 3, 6, 10, 20])  # 7 yard bins (yards/10 scale b
 
 
 XTAG = ""
+CALL = False  # D79: call-conditioned heads (play call of play t, added after the causal encoder)
 
 
 def load_seq(seasons, margins, xstate=False):
     parts = [np.load(f"{SEQ}/seq_{s}.npz") for s in seasons]
-    d = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in KEYS}
-    for k in KEYS:
+    keys = KEYS + (["act_cat"] if CALL else [])
+    d = {k: torch.from_numpy(np.concatenate([p[k] for p in parts])) for k in keys}
+    for k in keys:
         if d[k].dtype in (torch.int16, torch.int32, torch.int8) and k != "label":
             d[k] = d[k].long()
     gid = np.concatenate([p["game_id"] for p in parts])
@@ -64,7 +66,7 @@ def game_margins(seasons):
 
 
 class V2(nn.Module):
-    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0, width=256, layers=4):
+    def __init__(self, n_players, n_teams, multitask, no_vegas=False, n_extra=0, arch="tf", window=0, width=256, layers=4, call=False):
         super().__init__()
         # D70 size sweep: width x layers (heads fixed at 4)
         self.enc = PlayEncoder(n_players, n_teams, width, layers, 4, use_players=False, use_teams=False, dropout=0.3,
@@ -77,12 +79,27 @@ class V2(nn.Module):
             self.margin = nn.Linear(width, len(MARGIN_BINS))
             self.yds = nn.Linear(width, len(YDS_EDGES) + 1)
             self.evt = nn.Linear(width, 3)  # turnover, td, fg on the next play
+        self.call = call
+        if call:  # D79: q(h_t, a_t). The call enters AFTER the encoder, so h_t and the win head stay pre-snap
+            self.a_type, self.a_gap = nn.Embedding(len(PLAY_TYPE_VOCAB), width), nn.Embedding(len(RUN_GAP_VOCAB), width)
+            self.a_loc, self.a_len, self.a_sg = nn.Embedding(len(LOC_VOCAB), width), nn.Embedding(len(PASS_LEN_VOCAB), width), nn.Embedding(2, width)
+            self.q = nn.Sequential(nn.Linear(width, width), nn.GELU(), nn.Linear(width, width), nn.GELU())
+            self.q_win, self.q_evt, self.q_yds = nn.Linear(width, 1), nn.Linear(width, 3), nn.Linear(width, len(YDS_EDGES) + 1)
+
+    def call_heads(self, h, a):
+        e = (self.a_type(a[..., 0]) + self.a_gap(a[..., 1]) + self.a_loc(a[..., 2]) + self.a_len(a[..., 3])
+             + self.a_sg(a[..., 4].clamp(0, 1)))
+        g = self.q(h + e)
+        return {"q_win": self.q_win(g).squeeze(-1), "q_evt": self.q_evt(g), "q_yds": self.q_yds(g)}
 
     def forward(self, b):
         h = self.enc(b) + self.flip_emb(b["flip"])[:, None]
         out = {"win": self.win(h).squeeze(-1)}
         if self.multitask:
             out.update(margin=self.margin(h), yds=self.yds(h), evt=self.evt(h))
+        if self.call and "act_cat" in b:
+            out["h"] = h
+            out.update(self.call_heads(h, b["act_cat"]))
         return out
 
 
@@ -135,6 +152,10 @@ def losses(model, b, multitask):
         yb = torch.bucketize(nxt[..., 0] * 10, YDS_EDGES.to(m.device).float())
         L = L + 0.25 * (nn.functional.cross_entropy(o["yds"][valid], yb[valid])
                         + nn.functional.binary_cross_entropy_with_logits(o["evt"][valid], nxt[..., 1:4][valid]))
+        if "q_win" in o:  # D79 call-conditioned heads: final win, and play t's own outcome
+            L = L + 0.5 * nn.functional.binary_cross_entropy_with_logits(o["q_win"][m], y[m])
+            L = L + 0.5 * (nn.functional.cross_entropy(o["q_yds"][valid], yb[valid])
+                           + nn.functional.binary_cross_entropy_with_logits(o["q_evt"][valid], nxt[..., 1:4][valid]))
     return L
 
 
@@ -169,17 +190,20 @@ def main():
     ap.add_argument("--val_only", action="store_true", help="D59 ladder: no test evaluation here")
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
+    ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
     vocab = json.load(open(f"{SEQ}/vocab.json"))
     margins = game_margins(list(range(1999, 2026)))
-    global XSIGN, XTAG
+    global XSIGN, XTAG, CALL
     XTAG = args.xstate_tag
+    CALL = args.call_head
+    assert not CALL or args.multitask
     n_extra = 0
     if args.state:
         meta = json.load(open(f"{SEQ}/xstate{XTAG}_meta.json"))
@@ -197,7 +221,7 @@ def main():
         gte, pte = gte[:60], pte[:60]
     if args.no_vegas:
         tr, va, te = no_vegas(tr), no_vegas(va), no_vegas(te)
-    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers).to(dev)
+    model = V2(len(vocab["players"]) + 2, len(vocab["teams"]) + 1, args.multitask, args.no_vegas, n_extra, args.arch, args.window, args.width, args.layers, args.call_head).to(dev)
     n_used = sum(p.numel() for n_, p in model.named_parameters() if "e_player" not in n_ and "e_team" not in n_)
     print("PARAMS used", n_used, "(excl. unused player/team tables)", flush=True)
     if args.init_jepa:

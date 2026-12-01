@@ -212,6 +212,8 @@ def main():
             b = batch_of(tr, perm[i * args.bs:(i + 1) * args.bs])
             if not args.action:
                 b.pop("act_cat"), b.pop("act_players")
+            elif args.no_players:  # D79: no identity anywhere, incl. the call (ball carrier / target / passer)
+                b["act_players"] = torch.zeros_like(b["act_players"])
             with torch.autocast(dev, dtype=AMP_DTYPE or torch.bfloat16, enabled=AMP):
                 loss, logs = model.loss(b)
             opt.zero_grad(set_to_none=True)
@@ -244,6 +246,8 @@ def main():
                     b = batch_of(va, slice(i, i + 64))
                     if not args.action:
                         b.pop("act_cat"), b.pop("act_players")
+                    elif args.no_players:
+                        b["act_players"] = torch.zeros_like(b["act_players"])
                     vl.append(model.loss(b)[1]["pred"])
             rec["val_pred_loss"] = float(np.mean(vl))
             rec["probe_val"] = probes(t_tab[0], t_tab[1], t_tab[2], t_tab[3],
