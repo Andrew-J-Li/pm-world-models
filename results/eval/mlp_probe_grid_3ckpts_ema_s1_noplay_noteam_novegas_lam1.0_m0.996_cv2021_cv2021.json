@@ -1,0 +1,73 @@
+{
+ "ckpts": {
+  "ema_s1_noplay_noteam_novegas_lam1.0_m0.996_cv2021": {
+   "val": {
+    "mlp_features": 0.46093636751174927,
+    "mlp_z": 0.464409202337265
+   },
+   "epochs": {
+    "mlp_features": 5,
+    "mlp_z": 4
+   },
+   "selected_cfg": {
+    "mlp_features": {
+     "hidden": 256,
+     "drop": 0.1,
+     "wd": 0.0001
+    },
+    "mlp_z": {
+     "hidden": 64,
+     "drop": 0.5,
+     "wd": 0.01
+    }
+   },
+   "test": null
+  },
+  "ema_s1_noplay_noteam_novegas_state_qbg_lam1.0_m0.996_cv2021": {
+   "val": {
+    "mlp_features": 0.46093636751174927,
+    "mlp_z": 0.44313845038414
+   },
+   "epochs": {
+    "mlp_features": 5,
+    "mlp_z": 5
+   },
+   "selected_cfg": {
+    "mlp_features": {
+     "hidden": 256,
+     "drop": 0.1,
+     "wd": 0.0001
+    },
+    "mlp_z": {
+     "hidden": 64,
+     "drop": 0.5,
+     "wd": 0.01
+    }
+   },
+   "test": null
+  },
+  "ema_s1_noplay_k1-2-4_noteam_novegas_state_qbg_lam1.0_m0.996_cv2021": {
+   "val": {
+    "mlp_features": 0.46093636751174927,
+    "mlp_z": 0.4425760805606842
+   },
+   "epochs": {
+    "mlp_features": 5,
+    "mlp_z": 4
+   },
+   "selected_cfg": {
+    "mlp_features": {
+     "hidden": 256,
+     "drop": 0.1,
+     "wd": 0.0001
+    },
+    "mlp_z": {
+     "hidden": 64,
+     "drop": 0.5,
+     "wd": 0.01
+    }
+   },
+   "test": null
+  }
+ }
+}
