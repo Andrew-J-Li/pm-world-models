@@ -107,9 +107,9 @@ def reorganize():
     clock = take(d_secs, "Does nflverse")
     reprice = take(f_secs, "3 · How fast").replace("3 · How fast", "How fast", 1)
     mk = take(w_secs, "Markets as win-probability models")
-    mbody = (head("Markets", "Kalshi and Polymarket: the best win-probability model, and no edge",
+    mbody = (head("Markets", "Kalshi and Polymarket: our best no-market model gets within 0.01, but no edge",
                   "The market data, whether its clock lines up with the play-by-play, how accurate the prices are, how fast they move after a touchdown, what a trade costs, and the backtest.")
-             + LLNOTE + extract + clock + mk + reprice + "".join(h for _, h in k_secs))
+             + LLNOTE + __import__("site_cv").markets_final_section(mcard) + extract + clock + mk + reprice + "".join(h for _, h in k_secs))
     BUF["markets.html"] = [mbody, BUF["fundamentals.html"][1] + BUF["kalshi.html"][1]]
     del BUF["kalshi.html"]
     import site_cv as SCV
@@ -381,7 +381,7 @@ def main():
                       '<div class="legend"><span><i class="sw v"></i>per play (simple)</span><span><i class="sw" style="background:var(--c3)"></i>uses earlier plays (sequence)</span><span><i class="sw" style="background:var(--neg)"></i>JEPA</span></div>'
                       + "<figure>" + hrows(_ov, _ov[0][2], 0.03) + "<figcaption>Mean validation log loss over four seasons (2020–23; each trained only on earlier seasons; lower is better). The three marked candidates go to one pre-registered test on 2024–25 and 2026 (Win probability page).</figcaption></figure>") if _ov else ""
     body += f"""<div class="stats">
- <div class="stat"><div class="v">0.03–0.04</div><div class="k">how much the Kalshi and Polymarket mids beat our best model <i>without</i> market inputs: about the value of the pregame line. With the closing line, models tie the markets (R20)</div></div>
+ <div class="stat"><div class="v">+0.010</div><div class="k">how far our best no-market model (GRU) trails the Kalshi mid on identical 2026 plays, down from +0.038 for a hand-feature model; no longer statistically distinguishable on 177 games, but no edge (R41)</div></div>
  <div class="stat"><div class="v">−0.02</div><div class="k">log loss gained by knowing each team's and quarterback's current strength, consistent over four validation seasons; the single biggest gain without market inputs (R35, R39)</div></div>
  <div class="stat"><div class="v">+0.005</div><div class="k">how far the best JEPA latent trails a plain MLP on the same inputs over four seasons (R38). Healthy, not collapsed, but not more informative</div></div>
  <div class="stat"><div class="v">~1 s</div><div class="k">Kalshi starts repricing a touchdown within about a second of the score; about 6¢ in total, half of it within 2–3 s (R26)</div></div>
@@ -1087,7 +1087,7 @@ def main():
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
 <ul><li>Done: four-season validation of every shortlisted model (R33–R39). Injury and play-call details add almost nothing even to a model that cannot memorise games; ⅔ carryover kept; game history helps (~0.004); the JEPA trails a plain MLP on the same inputs by ~0.005; candidates chosen: per-play network, GRU, JEPA + team/QB state.</li>
-<li>Done: the single pre-registered final test (R40). Next: the Kalshi and Polymarket comparison on the same 2026 plays, from the saved per-play predictions.</li>
+<li>Done: the single pre-registered final test (R40) and the comparison with Kalshi and Polymarket on the same 2026 plays (R41).</li>
 <li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), a larger market sample.</li></ul>
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""

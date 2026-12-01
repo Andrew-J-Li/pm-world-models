@@ -178,3 +178,28 @@ def final_section(mcard, hrows):
              "<b>Every no-market model still trails nflfastR's Vegas-anchored model</b> (by 0.012 for the GRU on 2024–25): the closing line still knows something our team and QB ratings do not.</p>"
              '<p class="src">Source: <code>results/eval/final_test.json</code>, <code>final_preds_*.parquet</code> (<code>scripts/eval_final.py</code>, D78, R40)</p>')
     return html
+
+
+def markets_final_section(mcard):
+    r = jl(f"{R}/eval/final_markets_2026.json")
+    if not r:
+        return ""
+    lab = {"kalshi_candle": "Kalshi mid (1-min candles)", "polymarket": "Polymarket", "kalshi_tape": "Kalshi mid (exact bid/ask)",
+           "sequence": mcard("GRU · no market inputs", "h_gru"), "simple": mcard("per-play network · no market inputs", "h_win0"),
+           "jepa": mcard("JEPA + state · no market inputs", "jepa_state_k124"), "baseline": mcard("hand-feature MLP · no market inputs", "mlp_novegas"),
+           "vegas_home_wp": mcard("nflfastR Vegas WP · uses the closing line", "nflfastr_vegas")}
+    html = ("<h2>Our final models vs the markets (2026, identical plays)</h2>"
+            "<p>The three final candidates' one-shot 2026 predictions (Win probability page) scored against the market price at each snap, on exactly the plays where that market had a fresh price. Δ is relative to the market.</p>")
+    for key, title in (("candle", "vs Kalshi (1-minute candles)"), ("polymarket", "vs Polymarket"), ("tape", "vs Kalshi exact bid/ask, weeks 2–5 only")):
+        x = r[key]
+        first = list(x["models"])[0]
+        rows = []
+        for m, v in x["models"].items():
+            d = x["log_loss_diff_ci95"].get(f"{m} - {first}")
+            rows.append([lab[m], f4(v["log_loss"]), "—" if m == first else f"{v['log_loss'] - x['models'][first]['log_loss']:+.4f} [{d[0]:+.4f}, {d[1]:+.4f}]"])
+        html += f"<h3>{title}: {x['n_games']} games, {x['n_plays']:,} plays</h3>" + table(["predictor", "log loss", "Δ vs market [95% CI]"], rows, hl=(0,))
+    html += ("<p><b>Reading it.</b> With no market inputs at all, the GRU closes about three quarters of the gap between a hand-feature model and the markets (from +0.038 to +0.010) "
+             "and is no longer statistically distinguishable from Kalshi or Polymarket on 177 games, while the hand-feature model is clearly worse. That is not evidence of parity or of an edge: "
+             "the sample is small and the GRU is still about 0.01 behind on average. On the 49 early-season games with exact bid/ask, all three models score better than the Kalshi mid, but the intervals are wide and include zero.</p>"
+             '<p class="src">Source: <code>results/eval/final_markets_2026.json</code> (<code>scripts/final_markets.py</code>, R41)</p>')
+    return html
