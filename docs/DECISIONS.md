@@ -893,3 +893,55 @@ Comparisons, each as mean over 4 folds ± SD and folds won, same seed per fold:
 - A-symmetrised − A: the effect of prediction-time averaging.
 
 Enforcement check: E's flip gap must be far below A's, or the penalty is not doing its job.
+
+## D81 — Player ratings for ball carriers and receivers (2026-12-01, user-requested)
+
+`nflwm/players.py`. Causal, built from raw yards and success like the team ratings.
+- **Per-player ratings:** EWM (half-life 6 games, ⅔ carried into a new season) of yards per carry
+  and success rate (designed runs), yards per target and success rate (all targets), with usage
+  (EWM carries and targets).
+- **Shrinkage:** toward the league mean with 60 carries / 50 targets of pseudo-data.
+- **Team per game (pre-kickoff):** usage-weighted rating of the *available* players.
+  - Available = weekly roster status ACT (2002+), or the players who last played for the team
+    (1999–2001), minus players listed Out or Doubtful on that week's injury report (2009+).
+  - Plus the share of the team's recent usage that is unavailable (rushing, receiving).
+- **Features:** home − away, centred at 0 so the flip negation is exact.
+- **EPA arm:** the same ratings from nflfastR EPA per touch (success = EPA > 0). EPA is an
+  nflfastR model output whose training seasons may overlap ours, so it is a secondary arm; the
+  yards version is primary.
+- **Not included:** defence stays team-level (play-by-play credits individual defenders too
+  sparsely). In-game "who was injured" removal is not in this round.
+
+## D82 — Strict pre-snap submodels inside the deep models
+
+The D73 out-of-fold LightGBM features (pass probability, expected yards, series success, drive
+outcome probabilities, expected drive points) are appended to the per-play network's and GRU's
+per-play inputs.
+- Fold-specific files: `sub_cv{Y}.parquet` from `scripts/subfeatures.py` with VAL_SEASON = Y.
+- Possession-relative probabilities are unchanged by the flip; the two home-signed expectations
+  (`d_exp_drive_pts`, `d_exp_yards`) are negated.
+- Plays without submodel output (kickoffs etc.) get 0 and `sub_avail` = 0.
+
+## D83 — Season-start Elo from roster quality (user-requested)
+
+Start-of-season Elo = 1500 + a·(last season's Elo − 1500) + b₁·QB + b₂·rushing + b₃·receiving,
+replacing the fixed ⅔ carry for Elo only (the team rates keep ⅔).
+- Roster terms come from the season-start roster's player ratings: the QB with most past
+  dropbacks, and usage-weighted carriers and receivers, each at his latest rating wherever he
+  played.
+- Fit by least squares on 2003–2019 (before every validation season).
+- Target: each team's end-of-season Elo from a run reset to 1500 every season, so it depends only
+  on that season's results. Last season's Elo comes from the same run.
+- Diagnostic: leave-one-season-out R² with Elo only vs Elo + roster (`PLAYER_CARRY` log line).
+
+## Protocol for D81–D83
+
+- 4 rolling folds (2020–23), one seed per fold, per-play network and GRU, D78 recipe.
+- Arms, each against the existing `_qbg` run with the same seed on the same fold:
+  - `_qbgply` (player ratings, yards)
+  - `_qbgpe` (player ratings, EPA)
+  - `_qbgplc` (roster-quality Elo start)
+  - `_qbgsub{Y}` (submodels)
+  - `_qbgplsub{Y}` (player ratings + submodels)
+- Reported as mean Δ ± SD and folds won. An input joins the final recipe only if it helps across
+  folds, and any such change needs a new pre-registered test.

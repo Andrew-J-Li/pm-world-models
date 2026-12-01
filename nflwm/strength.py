@@ -77,8 +77,10 @@ def game_stats(seasons, base=None):
     return pl.concat(out_t), pl.concat(out_q), pl.concat(out_g, how="diagonal_relaxed")
 
 
-def elo_table(sched, carry=2 / 3):
-    """Pre-game Elo for home and away, all games in date order."""
+def elo_table(sched, carry=2 / 3, start=None, ends=None):
+    """Pre-game Elo for home and away, all games in date order.
+    start (D83): callable(team, season, elo_prev) -> season-start Elo, replacing the carry rule.
+    ends: optional dict filled with {(team, season): Elo at the end of that season}."""
     g = sched.filter(pl.col("home_score").is_not_null()).sort(["gameday", "game_id"])
     elo, last_season, rows = {}, {}, []
     for r in g.iter_rows(named=True):
@@ -86,8 +88,13 @@ def elo_table(sched, carry=2 / 3):
             if t not in elo:
                 elo[t] = 1500.0
             if last_season.get(t) is not None and last_season[t] != r["season"]:
-                c = carry(t, r["season"]) if callable(carry) else carry  # D74: roster-based carry per team
-                elo[t] = 1500 + (elo[t] - 1500) * c  # D62: carry=0 resets to league average
+                if ends is not None:
+                    ends[(t, last_season[t])] = elo[t]
+                if start is not None:
+                    elo[t] = start(t, r["season"], elo[t])
+                else:
+                    c = carry(t, r["season"]) if callable(carry) else carry  # D74: roster-based carry per team
+                    elo[t] = 1500 + (elo[t] - 1500) * c  # D62: carry=0 resets to league average
             last_season[t] = r["season"]
         h, a = elo[r["home_team"]], elo[r["away_team"]]
         rows.append((r["game_id"], r["home_team"], h, r["away_team"], a))
@@ -206,8 +213,51 @@ def fit_roster_carry(games, cont, fit_seasons=range(2003, 2020)):
     return carry, summ
 
 
+def fit_player_start(games, starts, fit_seasons=range(2003, 2020)):
+    """D83: season-start Elo = 1500 + a*(last Elo - 1500) + b . roster quality (QB, rushing, receiving ratings of the
+    season-start roster, nflwm/players.py). Fit by least squares on fit_seasons with target = end-of-season Elo from a
+    run reset to 1500 each season (depends on that season's results only); last season's Elo from the same run.
+    Returns (start callable, summary incl. leave-one-season-out R^2 of Elo-only vs Elo + roster)."""
+    ends = {}
+    elo_table(games, carry=0.0, ends=ends)
+    sv = {(r["team"], r["season"]): r for r in starts.iter_rows(named=True)}
+    R = ["qb_val", "rush_val", "rec_val"]
+    rows = []
+    for (t, s), e in ends.items():
+        if s in fit_seasons and (t, s - 1) in ends and (t, s) in sv:
+            rows.append([s, e - 1500, ends[(t, s - 1)] - 1500] + [sv[(t, s)][c] for c in R])
+    A = np.array(rows, dtype=float)
+    yrs, y, X = A[:, 0], A[:, 1], A[:, 2:]
+
+    def loso(cols):
+        err, tot = 0.0, 0.0
+        for s in np.unique(yrs):
+            tr, te = yrs != s, yrs == s
+            b = np.linalg.lstsq(X[tr][:, cols], y[tr], rcond=None)[0]
+            err += ((y[te] - X[te][:, cols] @ b) ** 2).sum()
+            tot += (y[te] ** 2).sum()
+        return 1 - err / tot
+    coef = np.linalg.lstsq(X, y, rcond=None)[0]
+    a0 = float(np.linalg.lstsq(X[:, :1], y, rcond=None)[0][0])
+    summ = {"n": len(y), "a_last_elo": float(coef[0]), **{f"b_{c}": float(v) for c, v in zip(R, coef[1:])},
+            "a_elo_only": a0, "loso_r2_elo_only": float(loso([0])), "loso_r2_elo_plus_roster": float(loso([0, 1, 2, 3]))}
+
+    def start(t, season, elo_prev):
+        r = sv.get((t, season))
+        roster = sum(coef[1 + i] * r[c] for i, c in enumerate(R)) if r else 0.0
+        return 1500 + coef[0] * (elo_prev - 1500) + roster
+    return start, summ
+
+
 def build(seasons=range(1999, 2027), base=None, out_dir=None, carry=SEASON_SHRINK, qb_reset=False):
     t, q, games = game_stats(list(seasons), base)
+    start = None
+    if carry == "players":  # D83: Elo carry estimated from the season-start roster's player ratings
+        from . import players as PL
+        _, _, starts = PL.build(list(seasons), base)
+        start, summ = fit_player_start(games, starts)
+        print("PLAYER_CARRY", summ, flush=True)
+        carry = SEASON_SHRINK  # the team EWM rates keep the 2/3 carry; only Elo uses the fitted start
     if carry == "roster":  # D74
         carry, summ = fit_roster_carry(games, roster_continuity(base))
         print("ROSTER_CARRY", summ, flush=True)
@@ -218,7 +268,7 @@ def build(seasons=range(1999, 2027), base=None, out_dir=None, carry=SEASON_SHRIN
     qprior = {"ypd": float(qt["y"].sum() / qt["n"].sum()), "sr": float(qt["sr"].sum() / qt["n"].sum()),
               "sack": float(qt["sack"].sum() / qt["n"].sum()), "int": float(qt["ints"].sum() / qt["n"].sum())}
     team = ewm_team(t, prior, carry)
-    elo = elo_table(games, carry)  # from pbp game results (consistent team codes), not schedules
+    elo = elo_table(games, carry, start=start)  # from pbp game results (consistent team codes), not schedules
     elo_long = pl.concat([elo.select(pl.col("game_id"), pl.col("home_team").alias("team"), pl.col("elo_home").alias("elo")),
                           elo.select(pl.col("game_id"), pl.col("away_team").alias("team"), pl.col("elo_away").alias("elo"))])
     team = team.join(elo_long, on=["game_id", "team"], how="left")

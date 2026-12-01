@@ -25,7 +25,7 @@ from nflwm import strength as S  # noqa: E402
 SEQ = os.environ.get("SEQ_DIR", "/content/work/data/seq")
 OUT = os.environ.get("XSTATE_DIR", SEQ)
 CARRY = os.environ.get("CARRY", str(2 / 3))           # D62: 2/3 (A) or 0 (B, C); D74: 0.5/0.75/1 or "roster"
-CARRY = CARRY if CARRY == "roster" else float(CARRY)
+CARRY = CARRY if CARRY in ("roster", "players") else float(CARRY)  # D83: "players" = fitted roster-quality start
 QB_RESET = os.environ.get("QB_RESET") == "1"           # D62: C resets QBs too
 TAG = os.environ.get("XSTATE_TAG", "")                 # file-name suffix, e.g. "_resetteam"
 DIFFS = [("elo", "elo_diff")] + [(c, f"d_{c}") for c in ("off_ypp", "off_sr", "off_ppd", "off_to", "def_ypp", "def_sr", "def_ppd", "def_to")]
@@ -34,6 +34,10 @@ INJURY = os.environ.get("INJURY") == "1"               # D68: + in-game injury s
 INJ_DIR = os.environ.get("INJ_DIR", "/content/work/data/injury")
 INJ_MIN_PARSE = 0.8                                     # D68 (pre-registered): injury text used only where parse rate >= 0.8
 QB_GATE = os.environ.get("QB_GATE") == "1"             # D72: only rostered QBs can become the active QB
+PLAYERS = os.environ.get("PLAYERS", "")              # D81: "yards" or "epa" player ratings (nflwm/players.py)
+SUB_FILE = os.environ.get("SUB_FILE", "")             # D82: fold-specific strict pre-snap submodel features (scripts/subfeatures.py)
+SUB_P = ["p_pass", "exp_yards", "p_series", "p_drive_td", "p_drive_fg", "p_drive_punt", "p_drive_turnover", "p_drive_endhalf"]
+SUB_D = ["d_exp_drive_pts", "d_exp_yards"]             # home-signed: negated by the flip
 PLAYX = os.environ.get("PLAYX") == "1"                 # D69: explicit previous-play penalty + play-call extras
 PRESNAP = {"False Start", "Delay of Game", "Defensive Offside", "Encroachment", "Neutral Zone Infraction",
            "Illegal Formation", "Illegal Shift", "Illegal Motion", "Offensive Offside", "Defensive Delay of Game"}
@@ -93,6 +97,16 @@ def main():
         feats = feats + I.FEATURES + ["inj_avail"]
     if PLAYX:
         feats = feats + PX_FEATS
+    if PLAYERS:
+        from nflwm import players as PL
+        ptab, pdiag, _ = PL.build(range(1999, 2027), metric=PLAYERS)
+        print("PLAYERS", PLAYERS, {k: v for k, v in pdiag.items()}, flush=True)
+        feats = feats + PL.FEATURES
+    if SUB_FILE:
+        subdf = (pl.read_parquet(SUB_FILE).with_columns(pl.col("play_id").cast(pl.Int64))
+                 .rename({"h_exp_drive_pts": "d_exp_drive_pts", "h_exp_yards": "d_exp_yards"})
+                 .select(["game_id", "play_id"] + SUB_P + SUB_D).with_columns(sub_avail=pl.lit(1.0)))
+        feats = feats + SUB_P + SUB_D + ["sub_avail"]
     per_season = {}
     for s in range(1999, 2027):
         # same row filter as the token sequences (nflwm/seq.py), not build_state(): build_state drops
@@ -123,6 +137,14 @@ def main():
             text_feats = [c for c in I.FEATURES if c != "d_qb_changed"]  # QB change uses passer ids: valid every season
             st = st.with_columns([(pl.col(c).fill_null(0) if ok else pl.lit(0)).cast(pl.Float64).alias(c) for c in text_feats]
                                  + [pl.col("d_qb_changed").fill_null(0).cast(pl.Float64), pl.lit(1.0 if ok else 0.0).alias("inj_avail")])
+        if PLAYERS:
+            for side in ("home", "away"):
+                st = st.join(ptab.rename({c: f"{side}_pl_{c}" for c in PL.TEAM_FEATS}).rename({"team": f"{side}_team"}),
+                             on=["game_id", f"{side}_team"], how="left")
+            st = st.with_columns([(pl.col(f"home_pl_{c}").fill_null(0) - pl.col(f"away_pl_{c}").fill_null(0)).alias(f"d_{c}") for c in PL.TEAM_FEATS])
+        if SUB_FILE:
+            st = st.join(subdf, on=["game_id", "play_id"], how="left").with_columns(
+                [pl.col(c).fill_null(0.0) for c in SUB_P + SUB_D + ["sub_avail"]])
         per_season[s] = st.select(["game_id", "play_id"] + feats)
     train = pl.concat([per_season[s] for s in range(1999, 2023)])
     mu = {c: float(train[c].mean()) for c in feats}
@@ -135,10 +157,17 @@ def main():
                 mu[c] = 0.0
             elif c != "px_air_yds":
                 mu[c], sd[c] = 0.0, 1.0
+    if PLAYERS:
+        for c in PL.FEATURES:
+            mu[c] = 0.0
+    if SUB_FILE:
+        for c in SUB_D:
+            mu[c] = 0.0
+        mu["sub_avail"], sd["sub_avail"] = 0.0, 1.0
     if INJURY:  # home-away injury differences: centre at 0 so the flip (negation) is exact
         for c in I.FEATURES:
             mu[c] = 0.0
-    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "qb_gate": QB_GATE, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE, "playx": PLAYX},
+    json.dump({"features": feats, "mean": mu, "std": sd, "train_seasons": [1999, 2022], "carry": CARRY, "qb_reset": QB_RESET, "qb_gate": QB_GATE, "injury": INJURY, "inj_min_parse": INJ_MIN_PARSE, "playx": PLAYX, "players": PLAYERS, "sub_file": SUB_FILE},
               open(os.path.join(OUT, f"xstate{TAG}_meta.json"), "w"), indent=1)
     cover = {}
     for s, st in per_season.items():
