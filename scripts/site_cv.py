@@ -153,3 +153,28 @@ def jepa_static_section():
             + "<p>With team/QB ratings in its input, the latent encodes those constant-within-game numbers almost perfectly, and its hold on fast-changing play state loosens "
               "(field position 0.99 → 0.95, down 0.99 → 0.95). Short horizons recover part of it. This is the shortcut an auditor predicted: constant inputs are cheap to predict. "
               "Win probability still improves with the ratings (R37).</p>")
+
+
+def final_section(mcard, hrows):
+    r = jl(f"{R}/eval/final_test.json")
+    if not r:
+        return ""
+    lab = {"sequence": ("GRU · sequence candidate", "h_gru", "jepa"), "simple": ("per-play network · simple candidate", "h_win0", "v"),
+           "jepa": ("JEPA + team/QB state · JEPA candidate", "jepa_state_k124", "bad"), "baseline": ("no-market hand-feature MLP · comparator", "mlp_novegas", "nv"),
+           "nflfastR_wp": ("nflfastR WP · descriptive", "nflfastr_wp", "nv"), "nflfastR_vegas_wp": ("nflfastR Vegas WP · uses the closing line", "nflfastr_vegas", "ref")}
+    nice = {"simple": "simple", "sequence": "sequence", "jepa": "JEPA", "baseline": "comparator"}
+    html = "<h3>Results: run once, on the same plays for every row</h3>"
+    for sp, title in (("2024-25", "2024–25 test (primary)"), ("2026", "2026 weeks 1–12 (prospective: never used to fit or select anything)")):
+        x = r["splits"][sp]
+        rows = sorted(((mcard(lab[k][0], lab[k][1]), f'accuracy {v["acc"]:.1%} · ECE {v["ece"]:.3f}', v["log_loss"], lab[k][2]) for k, v in x["metrics"].items()), key=lambda t: t[2])
+        ref = min(t[2] for t in rows)
+        comps = [[f'{nice[c["a"]]} − {nice[c["b"]]}', f'{c["diff_a_minus_b"]:+.4f}', f'[{c["ci95"][0]:+.4f}, {c["ci95"][1]:+.4f}]',
+                  f'{c["p_holm"]:.3f}', "yes" if c["significant_holm_0.05"] else "no"] for c in x["comparisons"]]
+        html += (f"<h4>{title}: {x['n_games']} games, {x['n_plays']:,} plays</h4>" + "<figure>" + hrows(rows, ref, 0.045) + "</figure>"
+                 + table(["comparison", "Δ log loss", "95% CI", "p (Holm)", "significant"], comps))
+    html += ("<p><b>What it shows.</b> Without any market input, current team/QB strength plus a dense multitask training recipe cut log loss by 0.023–0.028 against the hand-feature baseline, "
+             "significant on 2024–25 and the same size on 2026 (too few games there to survive the correction). Game history adds a further 0.005 (GRU vs per-play network), significant on 2024–25. "
+             "The JEPA candidate is indistinguishable from the per-play network and does not clear the corrected bar against the baseline. "
+             "<b>Every no-market model still trails nflfastR's Vegas-anchored model</b> (by 0.012 for the GRU on 2024–25): the closing line still knows something our team and QB ratings do not.</p>"
+             '<p class="src">Source: <code>results/eval/final_test.json</code>, <code>final_preds_*.parquet</code> (<code>scripts/eval_final.py</code>, D78, R40)</p>')
+    return html
