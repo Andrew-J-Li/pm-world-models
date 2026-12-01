@@ -897,3 +897,32 @@ a = 0.432, b = −0.005; fitted fixed carry = 0.429.
   biased toward 0 (regression dilution), and 0.43 likely understates true persistence.
 - The D74 MLP comparison (carry ½, ⅔, ¾, 1, roster ≈ 0.43) on 4 folds decides empirically.
   It is running now on the GPU.
+
+## R35 (partial) — Offseason carryover (D74), small MLP, folds 2020–2022
+
+`results/eval/mlp_state_carry_cv{2020,2021,2022}.json`. Val log loss, mean of 3 seeds, identical plays:
+
+| carry | 2020 | 2021 | 2022 | mean of 3 |
+|---|---|---|---|---|
+| ½ | 0.4400 | 0.4443 | 0.5290 | 0.4711 |
+| ⅔ (incumbent) | 0.4412 | 0.4422 | 0.5295 | 0.4710 |
+| ¾ | 0.4419 | 0.4412 | 0.5297 | 0.4709 |
+| 1 | 0.4444 | 0.4372 | 0.5301 | 0.4706 |
+| roster-fitted (≈0.43) | 0.4395 | 0.4453 | 0.5288 | 0.4712 |
+| hand features, no state | – | 0.4605 | 0.5525 | – |
+
+- No carry value wins: the preferred value flips between seasons and the means are within 0.0006.
+  Under D74's rule (ties keep ⅔), ⅔ stays, pending fold 2023.
+- Team/QB state itself is the robust gain: −0.018 (2021) and −0.023 (2022) vs hand features
+  alone.
+
+Fold 2023 was lost when the Claude Code session ended. The local chain died, the Colab VMs went
+idle and were reclaimed, and the CPU VM's submodel files went with them.
+
+**Infrastructure (D77):**
+- Chains now run as detached Windows processes (`.runlogs/`) that survive the agent session.
+- Each VM builds its own data, so no long idle staging.
+- The GPU runs a busy-wait while it waits for the CPU.
+- Results are pulled into the repo per fold.
+- Scripts: `scripts/colab_cpu_sub.ps1` (data + D73 submodels) and `scripts/colab_gpu_final.ps1`
+  (data → D74 fold 2023 → round-15 sequence and JEPA folds → simple folds with submodels).

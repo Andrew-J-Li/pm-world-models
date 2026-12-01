@@ -8,3 +8,4 @@ data/
 *.pt
 .env
 .claude/settings.local.json
+.runlogs/
