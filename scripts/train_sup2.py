@@ -233,6 +233,7 @@ def main():
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
     ap.add_argument("--cons", type=float, default=0.0, help="D80: flip-consistency penalty weight (both orientations each step)")
+    ap.add_argument("--swa", type=float, default=0.0, help="D92: no early stopping; average weights over this final fraction of max_epochs")
     ap.add_argument("--train_window", type=int, default=0, help="D87: train only on the last N seasons before the validation season")
     ap.add_argument("--recency_hl", type=float, default=0.0, help="D87: game weight 0.5**(age/H), age = seasons before the validation season")
     ap.add_argument("--era", action="store_true", help="D87: rule-regime indicators as extra per-play inputs (needs --state)")
@@ -242,7 +243,7 @@ def main():
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{'_fin' if args.flip_in else ''}{f'_tw{args.train_window}' if args.train_window else ''}{f'_hl{args.recency_hl:g}' if args.recency_hl else ''}{'_era' if args.era else ''}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{'_fin' if args.flip_in else ''}{f'_tw{args.train_window}' if args.train_window else ''}{f'_hl{args.recency_hl:g}' if args.recency_hl else ''}{'_era' if args.era else ''}{f'_swa{args.max_epochs}' if args.swa else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -303,6 +304,7 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4 if not args.init_jepa else 1e-4, weight_decay=0.05)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.max_epochs) if args.cosine else None
     best, best_state, bad, log, t0 = 1e9, None, 0, [], time.time()
+    swa_state, swa_n = None, 0
     for ep in range(args.max_epochs):
         model.train()
         perm = torch.randperm(len(trg["mask"]), device=dev)
@@ -321,6 +323,17 @@ def main():
         vll = M.log_loss(va["label"][:, None].expand_as(m)[m].float().numpy(), pv[m].numpy())
         log.append({"epoch": ep + 1, "val_ll": vll, "t": time.time() - t0})
         print(json.dumps(log[-1]), flush=True)
+        if args.swa:  # D92: no checkpoint selection. Train the full budget; average weights over the final fraction of epochs
+            if ep >= int(round(args.max_epochs * (1 - args.swa))):
+                sd = {k: v.detach().clone() for k, v in model.state_dict().items()}
+                if swa_state is None:
+                    swa_state = sd
+                else:
+                    for k, v in sd.items():
+                        if v.is_floating_point():
+                            swa_state[k] += (v - swa_state[k]) / (swa_n + 1)
+                swa_n += 1
+            continue
         if vll < best - 1e-5:
             best, bad = vll, 0
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
@@ -328,6 +341,12 @@ def main():
             bad += 1
             if bad >= args.patience:
                 break
+    if args.swa:
+        best_state = swa_state
+        model.load_state_dict(best_state)
+        m_ = va["mask"]
+        best = M.log_loss(va["label"][:, None].expand_as(m_)[m_].float().numpy(), predict(model, va)[m_].numpy())  # scored once, nothing chosen on it
+        print("SWA", tag, "epochs averaged", swa_n, "val", round(best, 4), flush=True)
     model.load_state_dict(best_state)
     torch.save(best_state, f"{ROOT}/results/jepa/{tag}.pt")
     extra = {}

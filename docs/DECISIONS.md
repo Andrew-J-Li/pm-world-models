@@ -1203,3 +1203,52 @@ as well as on the validation mean. Where the two disagree, the next-season score
 - D80 folds 2022–2023 run on Kaggle with them; 2022 gives a next-season score, 2023 does not
   (its next season is a test season).
 - If the D80 verdict hinges on the bias, folds 2020–2021 will be rerun with the new trainer.
+
+## D92 — Response to review 5 (2026-12-01)
+
+**Confirmed against the data and acted on:**
+- **Home-field drift (R47).** Our models over-predict home teams by about 0.02 relative to the
+  closing line in both 2024–25 and 2026.
+  - The home-field edge moves to a recent-seasons parameter. Candidates for the D86 build, chosen
+    on validation only:
+    - (a) a home-logit shift fitted on the most recent validation seasons;
+    - (b) flip flag and era flags as encoder inputs (`--flip_in --era`), so home-field advantage
+      can vary by era and game state.
+  - Everything else keeps all seasons since 1999 (R44).
+- **Garbage time (R47).** The deficit is tail *under*confidence and is largely fixable by
+  calibration. The D86 stacker gets game-phase inputs and is fitted out of fold on the
+  validation seasons. Substitutions are ruled out as the cause.
+- **Early-stopping optimism (D91 amended).** Next-season scoring only audits the problem and
+  loses fold 2023.
+  - The trainer gains `--swa F`: no early stopping, the full epoch budget, weights averaged over
+    the final fraction F. Nothing is chosen on the validation season, and all four folds are
+    kept.
+  - The epoch budget is fixed once on an inner split (train ≤ 2018, validate 2019).
+  - The D86 build and its comparisons use this; next-season scores remain a cross-check.
+- **Consistency (user question).** Exact p ↔ 1 − p agreement becomes a requirement for the final
+  models. It is delivered by prediction-time averaging of the two orientations:
+  - it is exact;
+  - it is free;
+  - by convexity it is never worse than the average of the two views' log losses.
+  The consistency *loss* is kept only if it wins on accuracy.
+- **History × closing line.** Already in the D80 grid (per-play network, GRU and transformer,
+  each with and without the Vegas line); reported as its own result once four seasons are in.
+- **Candle vs tape late in close games:** checked (R47).
+- **Prospective test.** In addition to the disclosed second use of 2024–25 (D86, user decision):
+  - each D86 track is scored once on 2026 weeks 13 through the playoffs;
+  - that data will not be downloaded until the models are frozen with saved checkpoints.
+
+**Accepted, queued behind the running studies:**
+- A one-step rollout for counterfactuals: play-outcome probabilities from the call heads times
+  the frozen per-play network's value at the resulting state. This replaces the noise-floor
+  final-result head.
+- Separating the 57% block of the decomposition into ratings and training recipe on the test
+  set.
+
+**Not accepted as stated:**
+- "The consistency loss erases home-field advantage."
+  - The flag identifies the true home team in both orientations, so a model with full
+    home-field advantage has zero view gap.
+  - The gap measures disagreement about the same physical game, not the home edge.
+  - The 2020 caution stands: nothing is concluded from that season alone.
+- "Garbage-time loss is tail overconfidence." The data show the opposite sign.

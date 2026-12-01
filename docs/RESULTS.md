@@ -1313,3 +1313,54 @@ WP model; NFL test seasons 2018–2023; NFL training 1999..T−1; college traini
 **Caveat:** this is a situation-only model. Our deep models' main gain is team/QB strength,
 which college games cannot supply for NFL teams. A different use of college data, as a prior for
 rookies' ratings, was not tested.
+
+## R47 — Checks from review 5: home bias, garbage time, substitutions, candles late in close games (descriptive)
+
+`results/eval/audit5_checks.json` (`scripts/audit5_checks.py`) and
+`results/eval/tape_candle_q4.json` (`scripts/tape_candle_q4.py`). From the saved one-shot
+predictions; changes no selection.
+
+**Home-team bias (review point 1: confirmed).** Mean predicted home WP minus actual, all plays:
+
+| | home win rate (games) | GRU | per-play | hand MLP | nflfastR Vegas WP |
+|---|---|---|---|---|---|
+| 2024–25 | 54.1% | +0.010 | +0.018 | +0.005 | −0.007 |
+| 2026 | 51.1% | +0.053 | +0.060 | +0.043 | +0.033 |
+
+- Vegas WP is itself +0.033 on 2026, so that much is the season.
+- Our models sit about +0.02 above the line in both periods, so that part is structural. It is
+  consistent with a home-field edge learned over 1999–2022, when home teams won more.
+- A single home-logit shift fitted on 2024–25 and applied to 2026:
+  - GRU 0.4779 → 0.4748 (−0.0032 [−0.0067, +0.0005]);
+  - per-play 0.4820 → 0.4762 (−0.0059 [−0.0119, +0.0003]).
+- R44's "no ageing" wording is amended: the situation-to-win mapping is stable *except* for
+  home-field advantage, whose drift costs too little per play (≈0.002) to show in that probe.
+
+**Garbage time (reference WP < 3% or > 97%).**
+- The leader won 99.6% of the time. Our GRU gave the leader 98.5%; the hand MLP 99.1%;
+  nflfastR 99.3%.
+- So the deep models are *underconfident* in the tails, not overconfident.
+- A temperature fitted on 2024–25 garbage plays (T = 0.72, i.e. sharpen) and applied to 2026:
+  GRU 0.0342 → 0.0297, against the MLP's 0.0271. That recovers about 60% of the deficit.
+
+**Quarterback substitutions in garbage time.**
+- A team has changed QB on about 4% of all plays.
+- Garbage-time plays with no QB change (88% of them) show the same deficit: GRU − MLP +0.0037
+  on 2024–25 and +0.0077 [+0.0053, +0.0108] on 2026.
+- Trailing team changed QB: +0.0059 / +0.0045.
+- Leading team changed QB: too few plays to say (118 and 50).
+- So substitutions are not the cause.
+- Caveat: a backup counts only once he has 5 dropbacks, and the models see a new QB only on his
+  first pass. A backup who just hands off is invisible.
+
+**Candles vs exact tape late in close games (review point 6).**
+- 4th quarter/OT with reference WP 20–80%, weeks 2–5: 875 plays, 31 games.
+- Candle 0.6142 vs tape 0.6167; Δ −0.0026 [−0.0083, +0.0033]; mean price gap 1.6¢.
+- No detectable look-ahead where prices move most. The interval is wider than in the all-plays
+  check.
+
+**History × closing line, preview from D80 season 2020 only:**
+- GRU − per-play is −0.0042 without market inputs and −0.0018 with the Vegas line.
+- Transformer − per-play: −0.0031 → −0.0019.
+- About half of the game-history gain may be recovering team strength the line already knows.
+  To be confirmed on all four seasons.

@@ -1,0 +1,256 @@
+{
+ "home_bias_2024-25": {
+  "home_win_rate_games": 0.5413005272407733,
+  "n_games": 569,
+  "sequence": {
+   "all_plays_pred_minus_actual": 0.010349288312630489,
+   "first_play_pred": 0.5429753294780929,
+   "first_play_pred_minus_actual": 0.0016748022373196392
+  },
+  "simple": {
+   "all_plays_pred_minus_actual": 0.017661530447148355,
+   "first_play_pred": 0.5486929225918139,
+   "first_play_pred_minus_actual": 0.007392395351040637
+  },
+  "jepa": {
+   "all_plays_pred_minus_actual": 0.008412441877767907,
+   "first_play_pred": 0.5526275038719177,
+   "first_play_pred_minus_actual": 0.011326976631144459
+  },
+  "baseline": {
+   "all_plays_pred_minus_actual": 0.005429229406759606,
+   "first_play_pred": 0.5606460571289062,
+   "first_play_pred_minus_actual": 0.019345529888132984
+  },
+  "home_wp": {
+   "all_plays_pred_minus_actual": 0.006397395824244034,
+   "first_play_pred": 0.5590772036404098,
+   "first_play_pred_minus_actual": 0.017776676399636537
+  },
+  "vegas_home_wp": {
+   "all_plays_pred_minus_actual": -0.00695593915421544,
+   "first_play_pred": 0.5312218920772758,
+   "first_play_pred_minus_actual": -0.010078635163497496
+  }
+ },
+ "home_bias_2026": {
+  "home_win_rate_games": 0.5112359550561798,
+  "n_games": 178,
+  "sequence": {
+   "all_plays_pred_minus_actual": 0.05297776590730152,
+   "first_play_pred": 0.5567682529712438,
+   "first_play_pred_minus_actual": 0.04553229791506397
+  },
+  "simple": {
+   "all_plays_pred_minus_actual": 0.06007943686799966,
+   "first_play_pred": 0.5602686161573014,
+   "first_play_pred_minus_actual": 0.04903266110112159
+  },
+  "jepa": {
+   "all_plays_pred_minus_actual": 0.05092238080305789,
+   "first_play_pred": 0.5547627806663513,
+   "first_play_pred_minus_actual": 0.043526825610171516
+  },
+  "baseline": {
+   "all_plays_pred_minus_actual": 0.043279694436022975,
+   "first_play_pred": 0.5609613060951233,
+   "first_play_pred_minus_actual": 0.04972535103894349
+  },
+  "home_wp": {
+   "all_plays_pred_minus_actual": 0.0463342454612079,
+   "first_play_pred": 0.5602555097488875,
+   "first_play_pred_minus_actual": 0.04901955469270769
+  },
+  "vegas_home_wp": {
+   "all_plays_pred_minus_actual": 0.03256163879614993,
+   "first_play_pred": 0.5369728286044065,
+   "first_play_pred_minus_actual": 0.025736873548226735
+  }
+ },
+ "home_shift": {
+  "sequence": {
+   "shift_logit_fit_2024_25": -0.06624975846389115,
+   "ll_2026_before": 0.4779331734531939,
+   "ll_2026_after": 0.4747637036433642,
+   "delta_ci": [
+    -0.0031694698098297534,
+    -0.006679906281804796,
+    0.00047141140388614635
+   ]
+  },
+  "simple": {
+   "shift_logit_fit_2024_25": -0.11420262253584697,
+   "ll_2026_before": 0.48203511353005846,
+   "ll_2026_after": 0.47617716154930423,
+   "delta_ci": [
+    -0.005857951980754203,
+    -0.0118784579026683,
+    0.000338949029472698
+   ]
+  },
+  "baseline": {
+   "shift_logit_fit_2024_25": -0.03282333828913462,
+   "ll_2026_before": 0.5059261304053475,
+   "ll_2026_after": 0.5045952260715745,
+   "delta_ci": [
+    -0.001330904333773066,
+    -0.003075514489643616,
+    0.00037710853345340067
+   ]
+  }
+ },
+ "garbage": {
+  "2024-25": {
+   "n_plays": 10964,
+   "n_games": 406,
+   "leader_won": 0.9959868661072602,
+   "sequence": {
+    "mean_p_leader": 0.9848628931941138,
+    "log_loss": 0.028308773275382386
+   },
+   "simple": {
+    "mean_p_leader": 0.9855002758606338,
+    "log_loss": 0.028041809735355767
+   },
+   "jepa": {
+    "mean_p_leader": 0.9800688028335571,
+    "log_loss": 0.03262272178295961
+   },
+   "baseline": {
+    "mean_p_leader": 0.9908824563026428,
+    "log_loss": 0.024404054138990775
+   },
+   "home_wp": {
+    "mean_p_leader": 0.9928684613924271,
+    "log_loss": 0.023752773581924267
+   },
+   "vegas_home_wp": {
+    "mean_p_leader": 0.994038055110681,
+    "log_loss": 0.02050534838448359
+   }
+  },
+  "2026": {
+   "n_plays": 3141,
+   "n_games": 124,
+   "leader_won": 0.9955428207577205,
+   "sequence": {
+    "mean_p_leader": 0.9845000737750005,
+    "log_loss": 0.03423221035316168
+   },
+   "simple": {
+    "mean_p_leader": 0.985001257271963,
+    "log_loss": 0.03535779739152723
+   },
+   "jepa": {
+    "mean_p_leader": 0.9803277254104614,
+    "log_loss": 0.03961183293835497
+   },
+   "baseline": {
+    "mean_p_leader": 0.9904963374137878,
+    "log_loss": 0.027069002928351175
+   },
+   "home_wp": {
+    "mean_p_leader": 0.9925137001765018,
+    "log_loss": 0.02464018451692109
+   },
+   "vegas_home_wp": {
+    "mean_p_leader": 0.9936615881850986,
+    "log_loss": 0.02882028847385109
+   }
+  }
+ },
+ "garbage_temperature": {
+  "sequence": {
+   "T_fit_2024_25": 0.7170121185829548,
+   "ll_2026_before": 0.03423221035316167,
+   "ll_2026_after": 0.029669545144912254,
+   "baseline_ll_2026": 0.027069002928351175
+  },
+  "simple": {
+   "T_fit_2024_25": 0.7287919058339727,
+   "ll_2026_before": 0.03535779739152726,
+   "ll_2026_after": 0.03181178667838563,
+   "baseline_ll_2026": 0.027069002928351175
+  }
+ },
+ "qb_sub": {
+  "2024-25": {
+   "share_all_plays_with_any_qb_change": 0.04031326652953923,
+   "no_change": {
+    "n_plays": 9679,
+    "n_games": 372,
+    "gru_minus_mlp": [
+     0.003724386997494271,
+     -0.0016945108848395952,
+     0.007398611153450702
+    ],
+    "p_leader_gru": 0.984492570999471,
+    "p_leader_mlp": 0.9905515909194946,
+    "leader_won": 0.9955573922925922
+   },
+   "leader_changed_qb": {
+    "n_plays": 118,
+    "n_games": 6,
+    "gru_minus_mlp": [
+     -0.0013946991302671902,
+     -0.026805521212971445,
+     0.007962765939585097
+    ],
+    "p_leader_gru": 0.9841029548709739,
+    "p_leader_mlp": 0.9885796904563904,
+    "leader_won": 0.9915254237288136
+   },
+   "trailer_changed_qb": {
+    "n_plays": 1167,
+    "n_games": 53,
+    "gru_minus_mlp": [
+     0.005936223958887814,
+     0.004585574897554894,
+     0.007437119428888957
+    ],
+    "p_leader_gru": 0.9880111547571631,
+    "p_leader_mlp": 0.9938600659370422,
+    "leader_won": 1.0
+   }
+  },
+  "2026": {
+   "share_all_plays_with_any_qb_change": 0.042078950109363605,
+   "no_change": {
+    "n_plays": 2695,
+    "n_games": 116,
+    "gru_minus_mlp": [
+     0.007706218303550785,
+     0.005290624386047478,
+     0.01076970208969347
+    ],
+    "p_leader_gru": 0.9837887656011307,
+    "p_leader_mlp": 0.9901382327079773,
+    "leader_won": 0.9948051948051948
+   },
+   "leader_changed_qb": {
+    "n_plays": 50,
+    "n_games": 2,
+    "gru_minus_mlp": [
+     -0.001232961985264964,
+     -0.005017583022475519,
+     0.004941946022815416
+    ],
+    "p_leader_gru": 0.9854613347848256,
+    "p_leader_mlp": 0.9844658374786377,
+    "leader_won": 1.0
+   },
+   "trailer_changed_qb": {
+    "n_plays": 396,
+    "n_games": 15,
+    "gru_minus_mlp": [
+     0.004527839122534486,
+     0.002037669571669778,
+     0.0073263460449470115
+    ],
+    "p_leader_gru": 0.9892195497297678,
+    "p_leader_mlp": 0.9936946630477905,
+    "leader_won": 1.0
+   }
+  }
+ }
+}
