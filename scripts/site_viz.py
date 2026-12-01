@@ -183,7 +183,8 @@ def calib_chart():
     return ("<h3>Are the probabilities honest?</h3>"
             + fig(svg, legend([(s["name"], s["color"], s.get("dash", False)) for s in ser[:3]] + [("perfect", "#c9ced8", False)]),
                   "Plays are grouped by predicted probability; a calibrated model sits on the diagonal. On 2024–25 the GRU stays within about 5 points of it. On 2026, home teams have won less often than every model expected, "
-                  "the market-anchored one included, so that sag is the season so far (178 games), not a flaw particular to our model." + ece)
+                  "the market-anchored one included, so most of that sag is the season so far (178 games). But our models also sit about 2 points above the closing line on home teams, in 2024–25 as well: "
+                  "they learned home-field advantage from 1999–2022, when home teams won more often. A single home-edge correction fitted on 2024–25 improves the 2026 score by about 0.003 (R47)." + ece)
             + src("<code>results/eval/final_calibration.json</code>, <code>final_test.json</code>"))
 
 
@@ -290,7 +291,9 @@ def seasons_section(hrows, num="4"):
             + f"<figcaption>Same situation-only model, mean log loss over test seasons 2012–2023, by how much history it is trained on. Using every earlier season beats the last four in {better('all', 'last4')} of {n} seasons "
               f"({mean('all') - mean('last4'):+.4f}) and the last ten in {better('all', 'last10')} of {n} ({mean('all') - mean('last10'):+.4f}).</figcaption></figure>"
             + "<p><b>Reading it.</b> Playing style has drifted a long way, but the mapping from score, clock and field position to who wins is stable, and it is learned better from more games than from recent ones. "
-              "So for win probability we keep every season since 1999. One caveat: our deep models also read the previous play's style, which is where the drift lives. "
+              "So for win probability we keep every season since 1999. Two caveats. <b>Home-field advantage is the exception:</b> it has shrunk, its drift is too small per play to show in this probe, "
+              "and our final models over-predict home teams by about 2 points against the closing line, so the home edge should be estimated on recent seasons only (R47). "
+              "And our deep models also read the previous play's style, which is where the drift lives. "
               "Whether they do better with a recency window, recency weights or rule-era flags is being tested on the four validation seasons (D87).</p>"
             + src("<code>results/eval/season_drift.json</code> (<code>scripts/season_drift.py</code>, D89). Classifier and win-probability model: gradient-boosted trees, game-grouped splits."))
 
