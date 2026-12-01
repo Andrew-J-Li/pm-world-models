@@ -824,3 +824,32 @@ game-level memorisation.
   from the saved per-play predictions, on identical plays.
 - **Run once.** Script: `scripts/eval_final.py`; output: `results/eval/final_test.json`,
   `final_preds_{2024-25,2026}.parquet`.
+
+## D79 — Counterfactuals on the final models (2026-12-01, user-requested)
+
+The user asked for the Lynch call to be rerun on our most state-of-the-art models. The earlier
+action models (R8, R17) predate the no-market rule (D58) and the no-identity rule (D61).
+
+**Supervised (GRU, per-play network).**
+- Use the D78 candidate recipe, 3 seeds, retrained with `--call_head`.
+- The play-t call (type, gap, direction, depth, shotgun; no identities) is embedded and added to
+  `h_t` after the causal encoder.
+- Heads predict the final result (`q_win`) and play t's own outcome (TD, turnover, FG, yards).
+- The pre-snap win head never sees the call.
+
+**JEPA.**
+- Use the final JEPA configuration (EMA, k = 1, 2, 4, team/QB state, no players, teams or market)
+  plus `--action --mdn 8`, 3 seeds.
+- The call's ball carrier, target and passer are zeroed, so the call carries no identity either.
+
+**Consequence.** No model can say "Lynch" specifically, only "a run up the middle by this team in
+this state".
+
+**Checks (fixed before results):**
+- 2023 outcome log loss with the true vs a shuffled call (the call must matter).
+- The R17 goal-line pool on 2024–25: offense-perspective run − pass, game bootstrap.
+- Calibration of P(TD | actual call) against realised rates.
+- The Lynch play stays a case study (2014 is a training season).
+- Not causal: calls respond to defensive looks the models cannot see.
+
+**Site.** The Counterfactuals page is merged into Football IQ as a section.
