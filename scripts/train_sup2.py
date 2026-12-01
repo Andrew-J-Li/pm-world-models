@@ -239,6 +239,7 @@ def main():
     ap.add_argument("--era", action="store_true", help="D87: rule-regime indicators as extra per-play inputs (needs --state)")
     ap.add_argument("--flip_in", action="store_true", help="D85: flip flag fed into the encoder (context-dependent HFA)")
     ap.add_argument("--both_views", action="store_true", help="D80 control: both orientations every step, no penalty")
+    ap.add_argument("--save_pred", default="", help="D86 final build: comma-separated seasons whose predictions are written (no scoring) to results/eval/testpred_{tag}.parquet")
     ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
@@ -281,6 +282,7 @@ def main():
     if args.era:  # D87: rule regimes (symmetric under the flip)
         assert args.state
         cuts = [2011, 2015, 2017, 2018, 2024]  # kickoff to the 35; PAT from the 15; 10-min OT; kickoff/touchback changes; dynamic kickoff
+        cuts = [c for c in cuts if c < vs]  # a regime that starts after the training seasons has no trained weight: never feed it (the 2024 flag on the test seasons)
         for d_ in (tr, va, te, *_nx):
             e = torch.stack([(d_["season"] >= c).float() for c in cuts], -1)[:, None, :].expand(-1, d_["mask"].shape[1], -1)
             d_["xstate"] = torch.cat([d_["xstate"].float(), e], -1)
@@ -373,6 +375,25 @@ def main():
             print("NEXT", tag, json.dumps({k: v for k, v in extra.items() if k.startswith("next")}), flush=True)
         except Exception as e:  # never lose the run's result to an extra
             print("NEXT_FAILED", repr(e)[:200], flush=True)
+    if args.save_pred:  # D86: predictions only, for the frozen final recipe. Nothing is scored here.
+        frames = []
+        for ys in args.save_pred.split(","):
+            d_, g_, pid_ = load_seq([int(ys)], game_margins([int(ys)]), args.state)
+            if args.state:
+                d_["xstate"] = d_["xstate"][..., keep]
+            if args.era:
+                e = torch.stack([(d_["season"] >= c).float() for c in cuts], -1)[:, None, :].expand(-1, d_["mask"].shape[1], -1)
+                d_["xstate"] = torch.cat([d_["xstate"].float(), e], -1)
+            if args.no_vegas:
+                d_ = no_vegas(d_)
+            mk_ = d_["mask"].numpy()
+            fr = {"game_id": np.repeat(g_[:, None], mk_.shape[1], 1)[mk_], "play_id": pid_[mk_].astype(np.int64), "p": predict(model, d_).numpy()[mk_]}
+            if args.flip:
+                fr["p_tta"] = predict(model, d_, tta=True).numpy()[mk_]
+            frames.append(pl.DataFrame(fr))
+        os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
+        pl.concat(frames).write_parquet(f"{ROOT}/results/eval/testpred_{tag}.parquet")
+        print("SAVE_PRED", tag, args.save_pred, sum(f.height for f in frames), "plays", flush=True)
     if args.val_only:  # D59: rungs are chosen on val; test is scored once at the end (eval_ladder)
         os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
         try:
