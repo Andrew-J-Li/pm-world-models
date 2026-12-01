@@ -151,3 +151,9 @@ nav.jump { font-size: 14px; margin: 6px 0 10px; line-height: 1.8; }
 .t-case-study { color: var(--c3); }
 ul.timeline { padding-left: 18px; }
 ul.timeline li { margin: 0 0 10px; }
+.chart.arch { padding: 10px; overflow-x: auto; }
+.chart.arch svg { min-width: 760px; }
+/* audit fixes: long unbroken file paths wrap; bar-row values never overflow on phones */
+code { overflow-wrap: anywhere; word-break: break-word; }
+.hr .val small { white-space: normal; }
+@media (max-width: 560px) { .hr { grid-template-columns: minmax(0, 1fr) 9.5em; } .hr .val { white-space: normal; } }

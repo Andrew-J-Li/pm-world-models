@@ -153,7 +153,13 @@ def reorganize():
             out.append(collapse(h, "Show every training run"))
         else:
             out.append(h)
-    BUF["jepa.html"][0] = j_pre + "".join(out)
+    import site_arch as SA
+    out2 = []
+    for h in out:
+        if "Two ways to collapse" in h[:200]:
+            out2.append(SA.build())
+        out2.append(h)
+    BUF["jepa.html"][0] = j_pre + "".join(out2)
     del BUF["probes.html"]
 
     # ---- Football IQ: fold the principal-components table
