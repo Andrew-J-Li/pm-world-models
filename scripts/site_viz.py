@@ -325,6 +325,30 @@ def college_section(hrows):
             + src("<code>results/eval/college_probe.json</code> (<code>scripts/college_probe.py</code>, D90, R46). College play-by-play: cfbfastR-data (sportsdataverse)."))
 
 
+def lineup_section(hrows):
+    r = jl(f"{R}/eval/lineup_probe.json")
+    if not r:
+        return ""
+    A = r["arms"]
+    lab = [("spread", "closing Vegas spread alone", "prices injuries, depth and matchups", "ref"), ("+oracle", "Elo + who actually played", "not knowable before kickoff: an upper bound", "jepa"),
+           ("+pregame", "Elo + who is active, by position group", "from the inactive list, knowable before kickoff", "v"),
+           ("+qb", "Elo + is the usual quarterback active", "knowable before kickoff", "v"), ("elo", "Elo only", "team strength from results", "nv")]
+    rows = sorted(((a, b, A[k]["log_loss"], c) for k, a, b, c in lab), key=lambda t: t[2])
+    ci = lambda k: f"{A[k]['delta_vs_elo']:+.4f} [{A[k]['ci95'][0]:+.4f}, {A[k]['ci95'][1]:+.4f}]"
+    gap = -A["spread"]["delta_vs_elo"]
+    b = r["pregame_beyond_spread"]
+    return ('<h3 id="lineups">How much could knowing the lineup add?</h3>'
+            "<p>Our ratings describe teams and quarterbacks, not the other players on the field. Before building player-level strength, this measures the headroom on the simplest question: "
+            "who wins, judged before kickoff. For each team and position group we take the players who took its snaps over the last four games and ask what share of that playing time is available today.</p>"
+            "<figure>" + hrows(rows, rows[0][2], 0.03)
+            + f"<figcaption>Pregame home-win log loss on {r['n_games']:,} games, {r['tests'][0]}–{r['tests'][-1]} (each season predicted by a model fitted on earlier seasons). Bars show the gap to the closing spread.</figcaption></figure>"
+            + f"<p><b>Reading it.</b> The closing line beats Elo by {gap:.3f}. Knowing exactly who played, weighted by playing time, recovers {100 * -A['+oracle']['delta_vs_elo'] / gap:.0f}% of that ({ci('+oracle')}); "
+              f"what is knowable before kickoff recovers {100 * -A['+pregame']['delta_vs_elo'] / gap:.0f}% ({ci('+pregame')}), most of it from the quarterback alone ({ci('+qb')}). "
+              f"Added on top of the spread, availability gives nothing ({b['delta']:+.4f}): the line already has it. Offensive line, skill players and defensive backs carry the signal; defensive line and linebackers carry almost none. "
+              "So lineups are worth pursuing but are not the whole gap to the line: playing time is a crude weight, and the next step is to weight each player by how good he is.</p>"
+            + src("<code>results/eval/lineup_probe.json</code> (<code>scripts/lineup_probe.py</code>, D93, R48). Snap counts and weekly rosters: nflverse, 2013–2023."))
+
+
 def carry_combined(hrows, old_reset, old_carry):
     """Fundamentals: one subsection for 'does team/QB state help' and 'how much carries over the offseason' (was two)."""
     import statistics as st

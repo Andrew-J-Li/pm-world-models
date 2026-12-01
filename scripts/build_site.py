@@ -247,7 +247,7 @@ def polish():
         i, j = f.index(h3a), f.index(h3b)
         merged = V.carry_combined(hrows, f[i + len(h3a):j], f[j + len(h3b):])
         if merged:
-            f = f[:i] + merged
+            f = f[:i] + merged + V.lineup_section(hrows)
     BUF["fundamentals.html"][0] = f + V.seasons_section(hrows) + V.college_section(hrows)
 
     # ---- Markets: chart first, current result first, reference material folded

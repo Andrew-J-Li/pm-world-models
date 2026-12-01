@@ -1252,3 +1252,36 @@ as well as on the validation mean. Where the two disagree, the next-season score
   - The gap measures disagreement about the same physical game, not the home edge.
   - The 2020 caution stands: nothing is concluded from that season alone.
 - "Garbage-time loss is tail overconfidence." The data show the opposite sign.
+
+## D93 — On-field strength from actual players: measure the headroom first (2026-12-01, user-requested)
+
+**Goal:** team strength from the players actually on the field, not only team and quarterback
+ratings.
+
+**Data available (nflverse):**
+- per-game snap counts by player (2013–2026);
+- weekly rosters with game-day status ACT / INA / RES (2002+);
+- per-play on-field players (2016–2025; none for 2026).
+
+**Step 1 (this decision), a game-level headroom probe before any modelling:** pregame home-win
+log loss, walk-forward over 2016–2023. Arms:
+- Elo;
+- Elo + availability of the players who took the team's snaps over its last four games, by
+  position group (QB, OL, skill, DL, LB, DB), from pregame-knowable roster status;
+- the same from who actually played (not knowable: an upper bound);
+- the closing spread as the ceiling.
+
+**Rule for the next step:**
+- If the upper bound is a material share of the Elo-to-line gap, build quality-weighted player
+  strength:
+  - ratings for skill players as in D81;
+  - an adjusted plus-minus from the on-field data for the others.
+- Player strength then feeds the models as pregame availability-adjusted strength and as an
+  in-game "who has left" state built from earlier plays only.
+- If not, lineup work stops at D81.
+
+**Causality rules:**
+- Pregame features may use only roster status and injury designations known before kickoff.
+- In-game features may use only plays before the current snap.
+- Snap counts of the game being predicted are never an input (the oracle arm is a diagnostic
+  only).

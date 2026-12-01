@@ -1364,3 +1364,34 @@ predictions; changes no selection.
 - Transformer − per-play: −0.0031 → −0.0019.
 - About half of the game-history gain may be recovering team strength the line already knows.
   To be confirmed on all four seasons.
+
+## R48 — Lineup headroom: knowing who plays is worth at most about a third of the gap to the line (D93)
+
+`results/eval/lineup_probe.json` (`scripts/lineup_probe.py`). Pregame home-win log loss, 2,182
+games, 2016–2023, logistic regression fitted on earlier seasons (2014 on). Paired bootstrap vs
+Elo.
+
+| arm | log loss | Δ vs Elo [95% CI] | seasons better |
+|---|---|---|---|
+| Elo only | 0.6370 | — | — |
+| + usual QB active (pregame) | 0.6337 | −0.0034 [−0.0072, +0.0002] | 5/8 |
+| + availability by position group (pregame) | 0.6323 | −0.0048 [−0.0112, +0.0012] | 5/8 |
+| + who actually played (upper bound) | 0.6279 | −0.0092 [−0.0166, −0.0019] | 6/8 |
+| Elo + closing spread | 0.6122 | −0.0249 [−0.0327, −0.0172] | 8/8 |
+| closing spread alone | 0.6112 | −0.0258 | 8/8 |
+
+- Availability added on top of the spread: +0.0025 [−0.0017, +0.0066]. The line already has it.
+- Coefficients (last fold, standardised): QB 0.20, skill 0.14, OL 0.14–0.18, DB 0.10–0.17,
+  DL ≈ 0.03, LB ≈ 0.03.
+- Coverage: 99.99% of snaps map to a player id; 94% of games have roster status for both teams.
+- 2.1% of players who took a snap were listed not-ACT for that week (roster snapshot noise).
+
+**Reading:**
+- Weighted by playing time, perfect knowledge of the lineup recovers 37% of the Elo-to-line gap.
+- What is knowable before kickoff recovers about 19%, most of it the quarterback, and is not
+  significant on its own.
+- The headroom is real but bounded.
+- Playing time is a crude weight (a star and a replacement-level starter count the same), so
+  quality-weighted ratings are the step that could raise the ceiling.
+- Baseline caveat: this is Elo only; our deep models also have team efficiency and QB ratings.
+  They learn of a QB change only at the new quarterback's first pass.
