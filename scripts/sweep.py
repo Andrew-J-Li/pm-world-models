@@ -23,9 +23,17 @@ env_prefix = " ".join(f"{k}={v}" for k, v in os.environ.items()
                       if k in ("NFLWM_ROOT", "SEQ_DIR", "NFLVERSE_DIR"))
 SCRIPT = os.environ.get("SCRIPT", "/content/train_jepa.py")   # D60: any trainer
 ARGS_ENV = os.environ.get("ARGS_ENV", "JEPA_ARGS")
-job = (f'tag=$(echo "$0" | tr -c "a-zA-Z0-9._-" "_"); '
-       f'{env_prefix} {ARGS_ENV}="$0" {sys.executable} {SCRIPT} '
-       f'> {LOGS}/"$tag".log 2>&1')
+NGPU = int(os.environ.get("NGPU", "1"))  # Kaggle T4 x2: spread the queue over both GPUs (job index mod NGPU)
+if NGPU > 1:
+    with open(qfile, "w") as f:
+        f.write("".join(f"{i}|{r}" + chr(10) for i, r in enumerate(runs)))
+    job = (f'idx="${{0%%|*}}"; a="${{0#*|}}"; tag=$(echo "$a" | tr -c "a-zA-Z0-9._-" "_"); '
+           f'{env_prefix} CUDA_VISIBLE_DEVICES=$((idx % {NGPU})) {ARGS_ENV}="$a" {sys.executable} {SCRIPT} '
+           f'> {LOGS}/"$tag".log 2>&1')
+else:
+    job = (f'tag=$(echo "$0" | tr -c "a-zA-Z0-9._-" "_"); '
+           f'{env_prefix} {ARGS_ENV}="$0" {sys.executable} {SCRIPT} '
+           f'> {LOGS}/"$tag".log 2>&1')
 cmd = f"cat {qfile} | xargs -P {par} -I{{}} bash -c '{job}' {{}}"
 proc = subprocess.Popen(["nohup", "bash", "-c", cmd],  # no `setsid`: it forks when already a session leader, so poll() returned at once
                         stdout=open(os.path.join(LOGS, "sweep.out"), "a"),
@@ -35,7 +43,7 @@ print(f"launched {len(runs)} runs, {par} in parallel; logs in {LOGS}", flush=Tru
 # GPU VMs whose kernel looks idle; detached-only sweeps were lost that way (R2b).
 if os.environ.get("BLOCK") == "1":
     import time
-    pat = "[p]ython3 " + SCRIPT
+    pat = "[p]ython[0-9.]* " + SCRIPT
     while proc.poll() is None or subprocess.run(f"pgrep -f '{pat}'", shell=True, capture_output=True).returncode == 0:
         time.sleep(60)
         done = subprocess.run(f"grep -lE 'TRAIN_DONE|^V2 |^SUP ' {LOGS}/*.log 2>/dev/null | wc -l", shell=True,

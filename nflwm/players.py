@@ -33,7 +33,8 @@ DECAY = 0.5 ** (1 / 6)
 CARRY = 2 / 3
 K_RUSH, K_TGT, K_PASS = 60.0, 50.0, 150.0
 STATS = ("rn", "ry", "rsr", "tn", "ty", "tsr", "pn", "py", "psr")
-FRANCHISE = {"STL": "LA", "LAR": "LA", "SD": "LAC", "OAK": "LV", "JAC": "JAX", "WSH": "WAS"}
+FRANCHISE = {"STL": "LA", "LAR": "LA", "SD": "LAC", "OAK": "LV", "JAC": "JAX", "WSH": "WAS",
+             "ARZ": "ARI", "BLT": "BAL", "CLV": "CLE", "HST": "HOU", "SL": "LA"}
 TEAM_FEATS = ["rush_val", "rush_sr_val", "rec_val", "rec_sr_val", "rush_missing", "rec_missing"]
 FEATURES = [f"d_{c}" for c in TEAM_FEATS] + ["pl_roster_avail", "pl_report_avail"]  # D81 amendment: coverage flags
 # pl_roster_avail: both teams' weekly ACT rosters exist (2002+); pl_report_avail: the week's injury report exists (2009+).
@@ -75,7 +76,7 @@ def _avail_tables(base=None):
     act, out = {}, {}
     rp = os.path.join(d, "rosters_weekly.parquet")
     if os.path.exists(rp):
-        r = pl.read_parquet(rp, columns=["season", "week", "team", "gsis_id", "status"]).drop_nulls(["gsis_id", "team"])
+        r = pl.read_parquet(rp, columns=["season", "week", "team", "gsis_id", "status"]).drop_nulls(["gsis_id", "team", "season", "week"])
         print("ROSTER_STATUS", dict(r.group_by("status").len().sort("len", descending=True).head(8).iter_rows()), flush=True)
         r = r.filter(pl.col("status") == "ACT")
         for (s, w, t), g in r.group_by(["season", "week", "team"]):
@@ -83,7 +84,7 @@ def _avail_tables(base=None):
     ip = os.path.join(d, "injuries")
     files = [os.path.join(ip, f) for f in os.listdir(ip)] if os.path.isdir(ip) else ([ip + ".parquet"] if os.path.exists(ip + ".parquet") else [])
     for f in files:
-        i = pl.read_parquet(f).select("season", "week", "team", "gsis_id", "report_status").drop_nulls(["gsis_id", "team"])
+        i = pl.read_parquet(f).select("season", "week", "team", "gsis_id", "report_status").drop_nulls(["gsis_id", "team", "season", "week"])
         i = i.filter(pl.col("report_status").is_in(["Out", "Doubtful"]))
         for (s, w, t), g in i.group_by(["season", "week", "team"]):
             out[(int(s), int(w), FRANCHISE.get(t, t))] = set(g["gsis_id"].to_list())

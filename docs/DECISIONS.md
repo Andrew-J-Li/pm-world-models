@@ -1084,3 +1084,28 @@ touchback changes (2018) and the dynamic kickoff (2024), on top of the trend in 
 **Deferred:** a domain-classifier importance weight (plays that look like recent seasons,
 fitted on training seasons only) is the principled version of "cluster the good data". It is
 next if recency helps.
+
+## D88 — Kaggle as a second GPU (2026-12-01, user-provided access)
+
+**Why:** one Colab T4 runs the queued studies serially (10+ hours), and a second Colab GPU was
+refused.
+
+**How:**
+- `scripts/kaggle_build.py` builds a self-contained Kaggle script kernel (T4 ×2, private).
+- The repo's `nflwm/` package and scripts are embedded and unpacked to `/content`, so every
+  script runs exactly as on Colab.
+- Data is fetched and built inside the kernel, as on Colab.
+- `sweep.py` gains `NGPU`, which spreads runs over both GPUs (job index mod NGPU).
+- Results are copied to the kernel output after every stage.
+
+**Split:**
+- Kaggle `nflwm-ps`: D81–D83 (player ratings, submodels, roster-based Elo start) plus the
+  main-fold pass submodel for the D79 strata.
+- Kaggle `nflwm-era`: D87 (recency, rule regimes), then D80 folds 2023 and 2022.
+- Colab: D80 from fold 2020 upward.
+
+**Comparability rule:** within a fold, every arm of a study comes from one compute source, so
+paired comparisons never mix hardware.
+
+**Credential handling:** the API token is read from the user's file at run time, never written
+to the repo or logs.
