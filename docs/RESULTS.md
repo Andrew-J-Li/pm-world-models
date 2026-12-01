@@ -1213,3 +1213,66 @@ shotgun), offense perspective, ΔWP in pts.
 - Not robust: touchdown odds by call, and any ΔWP for the Lynch play.
 - The final models do not settle the Lynch call. Pass-propensity strata (D84) follow in the D81
   chain.
+
+## R44 — How seasons differ: style drifts, the situation-to-win mapping does not (D89, descriptive)
+
+`results/eval/season_drift.json` (`scripts/season_drift.py`). No deep models, no market inputs.
+The two model-based probes never score a season after 2023.
+
+**League trends, regular season, 1999 → 2026 (2026 = weeks 1–12):**
+- shotgun snaps 12% → 62% (peak 72% in 2023);
+- dropback share 58% → 60%;
+- completion rate 57% → 64%;
+- 4th-down go rate 12% → 20%;
+- extra points made 98.9% → 95.7% (drop at the 2015 rule change);
+- kickoff touchbacks 10% → 73% (2023) → 16% (after the 2024 kickoff);
+- home win rate 59.5% → 52.1%.
+
+**Domain classifier** (gradient-boosted trees, game-grouped held-out AUC of telling a season's
+plays from 2023–25 plays; 0.50 = identical):
+- Situation only (down, distance, field position, score, clock, timeouts): 0.67 for 1999,
+  0.59–0.62 for 2000–2015, 0.54–0.57 for 2016–2022.
+- Situation + previous-play style (shotgun, dropback, run, no-huddle, yards): 0.88 for 1999,
+  0.73 for 2010, 0.58 for 2019, 0.53 for 2022.
+- Null control (2023–25 split against itself): 0.49 / 0.50.
+
+**Win-probability transfer** (situation-only model, 4-season training block ending g seasons
+before the test season; extra log loss vs the freshest block; test seasons 2012–2023):
+
+| g (seasons older) | 2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 |
+|---|---|---|---|---|---|---|---|---|
+| mean Δ | +0.0020 | +0.0016 | −0.0002 | −0.0007 | −0.0007 | −0.0011 | +0.0007 | +0.0013 |
+| SD over seasons | 0.0044 | 0.0047 | 0.0055 | 0.0057 | 0.0051 | 0.0031 | 0.0037 | 0.0054 |
+
+**Training window** (same model and test seasons, mean log loss):
+- last 4 seasons: 0.4951; last 10: 0.4911; every earlier season: 0.4900.
+- All vs last 4: −0.0051 ± 0.0031, better in 12/12 seasons.
+- All vs last 10: −0.0011 ± 0.0011, better in 10/12.
+
+**Finding:**
+- Playing style has drifted a long way, and old seasons are easy to recognise by it.
+- The mapping from game situation to winning shows no detectable ageing.
+- More seasons beat fresher seasons for a situation-only model.
+- Caveat: the deep models also read previous-play style, where the drift lives. D87 tests
+  recency windows, weights and rule-era flags in those models.
+
+## R45 — Final test by quarter, and calibration (descriptive, from the saved one-shot predictions)
+
+`results/eval/final_calibration.json` (`scripts/final_calibration.py`). Changes no selection.
+
+**Log loss by quarter, 2024–25:**
+
+| | Q1 | Q2 | Q3 | Q4 |
+|---|---|---|---|---|
+| hand-feature MLP | 0.656 | 0.554 | 0.444 | 0.304 |
+| GRU | 0.593 | 0.516 | 0.425 | 0.305 |
+| nflfastR Vegas WP | 0.578 | 0.503 | 0.417 | 0.293 |
+
+- The no-market gain is −0.063 in the 1st quarter and 0.000 in the 4th, the same picture as R42.
+- 2026 repeats it: Q1 0.668 → 0.594; Q4 0.312 → 0.317.
+
+**Calibration:**
+- 2024–25: the GRU is within about 5 points of the diagonal in every decile (ECE 0.018).
+- 2026: every model, nflfastR Vegas WP included, over-predicts the home team
+  (ECE 0.054 GRU, 0.035 Vegas WP). Home teams have under-performed this season (178 games),
+  so this is a season effect, not specific to our model.

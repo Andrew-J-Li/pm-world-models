@@ -20,7 +20,7 @@ BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
          ("winprob.html", "Win probability"), ("jepa.html", "JEPA"), ("football.html", "Football IQ"),
          ("markets.html", "Markets"), ("models.html", "Models"),
-         ("audit.html", "Audit trail"), ("limits.html", "Limits")]
+         ("audit.html", "Audit and limits")]
 FOOT = ("nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 "
         "(each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market "
         "comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · "
@@ -175,6 +175,102 @@ def reorganize():
     # ---- Audit trail page
     BUF["audit.html"] = [head("Audit trail", "Decisions, audits and corrections",
                               "What changed the results, in order, with the decision or result number (docs/DECISIONS.md, docs/RESULTS.md).") + AUDIT_HTML, ""]
+
+
+OV_CHART = ""
+
+
+def overview_mid(hrows, mcard):
+    """Overview: tiles, where the accuracy comes from, the final test, the findings."""
+    import site_viz as V
+    fr = V.final_rows(mcard)
+    ft_chart = ""
+    if fr:
+        rows, x = fr
+        ft_chart = ("<h2>The final test</h2><figure>" + hrows(rows, rows[0][2], 0.045)
+                    + f"<figcaption>Log loss on the 2024–25 test seasons ({x['n_games']} games, {x['n_plays']:,} plays, every model on the same plays; lower is better). "
+                      "Run once, pre-registered. Our three candidates use no market inputs. Details and the 2026 check: Win probability page.</figcaption></figure>")
+    return f"""<div class="stats">
+ <div class="stat"><div class="v">71%</div><div class="k">of what the closing Vegas line adds is recovered by our best model with no market input at all (GRU, 2024–25 final test, R40)</div></div>
+ <div class="stat"><div class="v">−0.028</div><div class="k">log loss, GRU vs a hand-feature model on the final test; significant after correcting for six comparisons. Most of it comes from knowing team and QB strength</div></div>
+ <div class="stat"><div class="v">+0.002</div><div class="k">the JEPA against a plain per-play network on the same inputs: no detectable gain from self-supervised pretraining (R40)</div></div>
+ <div class="stat"><div class="v">+0.010</div><div class="k">how far the GRU trails the Kalshi mid on identical 2026 plays; not statistically distinguishable on 177 games, and no trading edge (R41)</div></div>
+</div>
+<h2>Where the accuracy comes from</h2>
+{V.gap_bar()}
+{ft_chart}
+<h2>What we found</h2>
+<ul class="findings">
+<li><b>Who is playing matters most.</b> Each team's and quarterback's current strength, computed only from earlier games, is the largest gain available without market data: about 0.02 log loss on every validation season. <a href="fundamentals.html">Fundamentals</a></li>
+<li><b>The game so far adds a little.</b> A GRU that reads every earlier play beats a network that sees only the current one by 0.005, significant on the final test. <a href="winprob.html">Win probability</a></li>
+<li class="f-neg"><b>The JEPA is healthy but adds nothing beyond its inputs.</b> Without a regulariser it collapses; with one it learns a stable latent, yet a frozen latent never beats a plain model on the same inputs. <a href="jepa.html">JEPA</a></li>
+<li class="f-neg"><b>The gain is early, not late.</b> It shows up in the first three quarters. In the 4th quarter and in close late games our models are no better than a hand-feature model. <a href="winprob.html">Win probability</a></li>
+<li><b>The closing line still knows more, and the markets match it.</b> Our best model is 0.012 behind nflfastR's Vegas-anchored model and 0.010 behind the Kalshi mid. Kalshi starts repricing a touchdown within about a second, and a round trip costs 1.5–2.5¢ a side: no trading edge. <a href="markets.html">Markets</a></li>
+<li><b>Football has changed, but old seasons still teach.</b> Shotgun snaps went from 12% to over 60% and 4th-down attempts nearly doubled, yet a win-probability model trained on sixteen-year-old seasons predicts today as well as one trained on last year's, and more seasons beat fresher ones. <a href="fundamentals.html#seasons">Fundamentals</a></li>
+<li class="f-mut"><b>Counterfactuals stay case studies.</b> At the goal line, running and passing differ by under one win-probability point in all nine models; runs carry less turnover risk; no model settles the Super Bowl XLIX call. <a href="football.html#counterfactuals">Football IQ</a></li>
+</ul>
+<p class="muted">How it was built: each game is a sequence of play tokens (the pre-snap state plus what happened on the previous play). Models are chosen on four validation seasons and tested once on 2024–25; 2026 is kept as a prospective check. Still running: the flip-consistency, player-rating and recency studies, and a most-accurate-model build in two tracks, without and with the closing line (<a href="audit.html">Audit and limits</a>).</p>
+"""
+
+
+def _fold_h2(html, summary):
+    """Demote a section's headings and wrap it in a fold."""
+    return html.replace("<h2", "<h3").replace("</h2>", "</h3>")
+
+
+def polish():
+    """Site audit (D89): lead each page with its current result and a chart; fold superseded phases; merge Limits into the audit page."""
+    import site_viz as V
+    # ---- Win probability
+    w_pre, w_secs = split_sections(BUF["winprob.html"][0])
+    final = take(w_secs, "The final test")
+    cv = take(w_secs, "Four validation seasons")
+    what_vegas = take(w_secs, "What \"nflfastR Vegas WP\" is") or take(w_secs, "What “nflfastR") or take(w_secs, "What")
+    final = _re.sub(r'(<ol class="steps">.*?</ol>)', lambda m: '<details class="fold"><summary>How the test was set up (written down before any results)</summary>' + m.group(1) + "</details>", final, count=1, flags=_re.S)
+    lev_h3 = "<h3>Where the gain lives: by game leverage</h3>"
+    if lev_h3 in final:
+        a, b = final.split(lev_h3, 1)
+        final = (a + "<h3>Where the accuracy comes from</h3>" + V.gap_bar() + V.quarter_chart()
+                 + "<h3>The same picture by how close the game is</h3>" + V.leverage_chart() + b + V.calib_chart())
+    if OV_CHART and cv:
+        cv = cv.replace("</h2>", "</h2>" + OV_CHART.split("</h2>", 1)[1], 1)
+    rest = "".join(_fold_h2(h, "") for _, h in w_secs).replace(LLNOTE, "")
+    older = ('<h2>Earlier phases (superseded)</h2><p>Kept for the record: the first screening on 2023 alone, and the phase before the no-market rule (D58), when models could use the pregame spread and total.</p>'
+             '<details class="fold"><summary>Show the earlier phases</summary>' + rest + "</details>") if rest else ""
+    BUF["winprob.html"][0] = w_pre + final + cv + what_vegas + older
+
+    # ---- Fundamentals: how seasons differ
+    BUF["fundamentals.html"][0] += V.seasons_section(hrows)
+
+    # ---- Markets: chart first, current result first, reference material folded
+    m_pre, m_secs = split_sections(BUF["markets.html"][0])
+    ours = take(m_secs, "Our final models vs the markets")
+    ours = ours.replace("</p>", "</p>" + V.markets_chart(mcard, hrows), 1)
+    speed = take(m_secs, "How fast does Kalshi")
+    extract = take(m_secs, "Kalshi NFL extract")
+    clock = take(m_secs, "Does nflverse")
+    old = take(m_secs, "Markets as win-probability models")
+    js = 'class="chart" id='
+    if old and js not in old:
+        old = collapse(old.replace("Markets as win-probability models", "Earlier comparison: hand-feature models vs the markets", 1), "Show the earlier tables")
+    if extract and js not in extract:
+        extract = collapse(extract, "Show the extract table")
+    BUF["markets.html"][0] = m_pre + ours + speed + "".join(h for _, h in m_secs) + clock + extract + old
+
+    # ---- Audit and limits: one page
+    l_pre, l_secs = split_sections(BUF["limits.html"][0])
+    BUF["audit.html"][0] = (head("Audit and limits", "Decisions, reviews, corrections and known limits",
+                                 "What changed the results, in order, with the decision or result number (docs/DECISIONS.md, docs/RESULTS.md); then what could still be wrong and how to reproduce it.")
+                            + AUDIT_HTML + AUDIT_MORE + "".join(h for _, h in l_secs))
+    del BUF["limits.html"]
+
+
+AUDIT_MORE = """<h2>Later reviews (after the final test)</h2>
+<ul class="timeline">
+<li><b>Review 3 → D84.</b> The roster-based Elo start is now fitted directly to next-season game outcomes, not to a damped end-of-season rating. Player-rating inputs got coverage flags for the years before weekly rosters (2002) and injury reports (2009). Goal-line counterfactuals are reported by pass propensity, so clock-forced snaps do not dominate.</li>
+<li><b>Review 4 → D85.</b> Checked and rejected: a claimed look-ahead in the 1-minute market candles (they score identically to the exact tape on the same plays). Accepted: results by game leverage (R42), which showed the gain is early and not in close late games; the home-field flag was only a constant offset, so a version that can vary with the clock is under test.</li>
+<li><b>Test set, second use (D86).</b> The most-accurate-model build will be scored on 2024–25 a second time; that is stated wherever its number appears.</li></ul>
+"""
 
 
 def head(kicker, h1, lede):
@@ -380,31 +476,19 @@ def main():
     overview_chart = ("<h2>Where the no-market models stand</h2>"
                       '<div class="legend"><span><i class="sw v"></i>per play (simple)</span><span><i class="sw" style="background:var(--c3)"></i>uses earlier plays (sequence)</span><span><i class="sw" style="background:var(--neg)"></i>JEPA</span></div>'
                       + "<figure>" + hrows(_ov, _ov[0][2], 0.03) + "<figcaption>Mean validation log loss over four seasons (2020–23; each trained only on earlier seasons; lower is better). The three marked candidates go to one pre-registered test on 2024–25 and 2026 (Win probability page).</figcaption></figure>") if _ov else ""
-    body += f"""<div class="stats">
- <div class="stat"><div class="v">+0.010</div><div class="k">how far our best no-market model (GRU) trails the Kalshi mid on identical 2026 plays, down from +0.038 for a hand-feature model; no longer statistically distinguishable on 177 games, but no edge (R41)</div></div>
- <div class="stat"><div class="v">−0.02</div><div class="k">log loss gained by knowing each team's and quarterback's current strength, consistent over four validation seasons; the single biggest gain without market inputs (R35, R39)</div></div>
- <div class="stat"><div class="v">+0.005</div><div class="k">how far the best JEPA latent trails a plain MLP on the same inputs over four seasons (R38). Healthy, not collapsed, but not more informative</div></div>
- <div class="stat"><div class="v">~1 s</div><div class="k">Kalshi starts repricing a touchdown within about a second of the score; about 6¢ in total, half of it within 2–3 s (R26)</div></div>
-</div>
-{overview_chart}
-<h2>The short version</h2>
-<p>Each game becomes a sequence of play tokens: the pre-snap state plus what happened on the previous play. A causal transformer encodes the game so far, and a JEPA predictor forecasts the <b>latent</b> state 1–32 plays ahead. We trained it with four ways of preventing collapse, probed what the latent knows, and compared everything with simple models and the betting market on the same plays.</p>
-<p><b>The market is the best win-probability model.</b> Kalshi and Polymarket mids agree to within 0.001 log loss. A model given the closing Vegas line ties them; without any market input, every model is 0.03–0.04 worse, about what the pregame line is worth. There is no trading edge: touchdowns are repriced within seconds and a round trip costs 1.5–2.5¢ a side.</p>
-<p><b>Without market inputs, knowing who is playing matters most.</b> Each team's current Elo and efficiency and the active quarterback's form, computed only from earlier games and carried over the offseason, cut log loss by about 0.02 across four validation seasons. How much to carry over barely matters (⅔ kept); resetting to league average each September hurts. The game's own history adds a further ~0.004 (a GRU or transformer vs a per-play network, better in all four seasons). Injury and play-call details add almost nothing, even to a model that cannot memorise games.</p>
-<p><b>The JEPA is healthy but adds nothing beyond its inputs.</b> Without a regulariser it collapses. With EMA, VICReg or SIGReg it stays healthy, but its frozen latent never beats a plain MLP on the same inputs: about 0.005 worse over four seasons, even with team/QB strength added. With those ratings in its input it also spends capacity on them at the expense of field position and down.</p>
-<p><b>Counterfactuals:</b> a stochastic world model, on three seeds, finds running and passing at the goal line worth the same on average. The Lynch call stays an illustration.</p>
-<div class="note"><b>Final test (run once, D78).</b> On 2024–25 the GRU scores 0.4552, the per-play network 0.4601 and the JEPA 0.4621, against 0.4834 for the no-market hand-feature MLP; the GRU and per-play gains are significant after Holm correction, the JEPA's is not. The same ordering holds on 2026, which was never used. All still trail nflfastR's Vegas-anchored model (0.4432). The gain is concentrated in competitive states: late in close games our models are no better than the hand-feature model, and in garbage time slightly worse (R42). Details on the Win probability page.</div>
+    global OV_CHART
+    OV_CHART = overview_chart
+    body += f"""{overview_mid(hrows, mcard)}
 <h2>Pages</h2>
 <div class="pages">
  <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play, how penalties and injuries are encoded, the home/away flip, and the Kalshi extract.</div></a>
- <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What is predictable before any model: state sufficiency, the value of the Vegas line, how fast Kalshi reprices a touchdown, and current team/QB strength.</div></a>
+ <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What is predictable before any model: the game state, the value of the Vegas line, team and QB strength, and how much football has changed since 1999.</div></a>
  <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, how it is trained, what the latent knows, every run.</div></a>
- <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP, the markets as WP models, and the no-market ladder on validation.</div></a>
+ <a href="winprob.html"><div class="t">Win probability</div><div class="d">The final test, where the accuracy comes from, when in the game it shows up, calibration, and how the three candidates were chosen.</div></a>
  <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes, play-call anticipation, and counterfactuals: run vs pass at the goal line and the Super Bowl XLIX call.</div></a>
- <a href="markets.html"><div class="t">Markets</div><div class="d">Kalshi and Polymarket as win-probability models, how fast they reprice a touchdown, what a trade costs, and the backtest.</div></a>
- <a href="audit.html"><div class="t">Audit trail</div><div class="d">The decisions that shaped the results, both external audits, and every correction.</div></a>
+ <a href="markets.html"><div class="t">Markets</div><div class="d">Our models against Kalshi and Polymarket on the same plays, how fast prices move after a touchdown, what a trade costs, and the backtest.</div></a>
+ <a href="audit.html"><div class="t">Audit and limits</div><div class="d">The decisions that shaped the results, four external reviews, every correction, known limits, and how to reproduce.</div></a>
  <a href="models.html"><div class="t">Models</div><div class="d">The final settings of our best models, then one card per model behind every number: architecture, inputs, training, results.</div></a>
- <a href="limits.html"><div class="t">Limits</div><div class="d">Assumptions, known shortfalls, next experiments, and how to reproduce.</div></a>
 </div>"""
     page("index.html", body)
 
@@ -1090,21 +1174,23 @@ def main():
 <h2>Known shortfalls</h2>
 <ul><li><b>The test set has been looked at before.</b> Baselines and several earlier models (R7, R10, R16, R19, R22 and the first team-state test) were scored on 2024–25. All current selection uses validation only, and the final comparison is pre-registered (D71), but the test is not untouched.</li>
 <li><b>Only 6,404 independent outcomes.</b> 1.09M training plays, but one win/loss label per game. Multi-million-parameter models are hard to justify; the four-season comparison found 64×1 too small, while 128×2, 256×4 and a 2-layer GRU are close (R36).</li>
-<li><b>Single-season validation is noisy.</b> 285 games in 2023 give a paired standard error of about 0.003, so most ladder differences are 1–2 SE. Final selection moves to four rolling folds (D72).</li>
-<li><b>Team/QB state is a validation result.</b> An earlier test of team/QB state (before the current-state redesign) did not confirm a gain, so the ladder improvement is unconfirmed until the final test.</li>
+<li><b>Validation uses one seed per season.</b> Selection is on four rolling seasons (2020–23, D72), which fixed the noise of a single 285-game season, but each season has one seed, so differences under about 0.001 are not resolved.</li>
+<li><b>The gain is not where decisions are hardest.</b> It comes from knowing team and QB strength early in games; late in close games our models are no better than a hand-feature model, and in garbage time slightly underconfident (R42).</li>
 <li><b>Small market samples.</b> 49 games of exact Kalshi bid/ask; 177–278 games of 1-minute candles. Candles were validated against the exact tape (0.77¢ mean gap).</li>
-<li><b>Counterfactuals are model-dependent,</b> use models with team/player identity and market inputs, and cannot account for defensive looks the model doesn't see.</li>
+<li><b>Counterfactuals are not causal.</b> Calls respond to defensive looks the models cannot see; models and seeds disagree on the Lynch play (R43). Without player identity, no model knows who carries the ball.</li>
 <li><b>nflfastR's WP models</b> were first committed on 2021-02-05 (nflverse/fastrmodels); later commits (2022–2025) are labelled re-exports for xgboost compatibility. So 2024–26 are very likely out of sample for it, though we have not byte-verified the weights.</li>
 <li><b>Data limits:</b> injury text is parsed reliably only from 2005; the "return is questionable" status disappears in 2024; participation data (personnel, coverage) is missing for 2026 and not used; weekly injury reports are not used.</li>
 <li>The touchdown reaction-time analysis cannot separate trader latency from nflverse timestamp offset or our 1-second capture.</li></ul>
 <h2>Next</h2>
 <ul><li>Done: four-season validation of every shortlisted model (R33–R39). Injury and play-call details add almost nothing even to a model that cannot memorise games; ⅔ carryover kept; game history helps (~0.004); the JEPA trails a plain MLP on the same inputs by ~0.005; candidates chosen: per-play network, GRU, JEPA + team/QB state.</li>
-<li>Done: the single pre-registered final test (R40) and the comparison with Kalshi and Polymarket on the same 2026 plays (R41).</li>
+<li>Done: the single pre-registered final test (R40), the comparison with Kalshi and Polymarket on the same 2026 plays (R41), where the gain lives (R42), counterfactuals on the final models (R43), and the season-drift probes (D89).</li>
+<li>Running: the flip-consistency and Vegas-input study (D80), player ratings, submodels in the deep models and a roster-based Elo start (D81–D83), and recency and rule-era training (D87). The goal is the most accurate model in two tracks, without and with the closing line (D86); its test on 2024–25 will be a disclosed second use of that test set.</li>
 <li>Possible follow-ups: participation and charting data as play-call actions (2016–25), weekly injury reports as a pregame input, event-based JEPA horizons (end of drive or half), a larger market sample.</li></ul>
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
     page("limits.html", body)
     reorganize()
+    polish()
     for fn, (b, sc) in BUF.items():
         write_page(fn, b, sc)
     for old in ("jepa_old.html", "probes.html", "kalshi.html"):

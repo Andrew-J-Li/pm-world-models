@@ -1109,3 +1109,36 @@ paired comparisons never mix hardware.
 
 **Credential handling:** the API token is read from the user's file at run time, never written
 to the repo or logs.
+
+## D89 — Site audit: simpler pages, charts first (2026-12-01, user-requested)
+
+**Principle:** each page leads with its current result and a chart; superseded phases are folded,
+not deleted; every figure cites its results file.
+
+**Changes:**
+- **Overview:** rewritten around the final test.
+  - New "where the accuracy comes from" bar (share of the closing line's information recovered
+    without market inputs).
+  - The final-test chart and seven one-line findings replace the long summary.
+  - The stale claim that every no-market model is 0.03–0.04 worse than the markets is removed.
+- **Win probability:**
+  - The protocol steps are folded.
+  - New charts: accuracy decomposition, log loss by quarter, leverage bars with intervals,
+    calibration.
+  - The validation chart moved here from the Overview.
+  - The 2023-only screening and the with-market phase are folded into one "Earlier phases" block.
+- **Fundamentals:** new section "Seasons differ, but old football still teaches" (R44): eight
+  trend panels with rule changes, the season-distinguishability curve, the training-age curve
+  and the training-window bars.
+- **Markets:**
+  - A chart leads.
+  - Order is now: our models vs markets, repricing speed, backtest.
+  - Clock alignment, the extract table and the earlier hand-feature comparison follow, the last
+    two folded.
+- **Limits merged into the audit page** ("Audit and limits"); stale limit bullets updated;
+  reviews 3 and 4 added.
+- **Not changed:** Data, JEPA, Football IQ, Models (already restructured; JS charts cannot be
+  folded safely).
+
+New descriptive analyses computed for this: R44 (season drift) and R45 (by quarter,
+calibration).
