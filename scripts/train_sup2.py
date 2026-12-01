@@ -54,6 +54,7 @@ def load_seq(seasons, margins, xstate=False):
         if d[k].dtype in (torch.int16, torch.int32, torch.int8) and k != "label":
             d[k] = d[k].long()
     gid = np.concatenate([p["game_id"] for p in parts])
+    d["season"] = torch.from_numpy(np.concatenate([p["season"] for p in parts]).astype(np.int64))
     d["margin"] = torch.tensor([margins.get(g, 0.0) for g in gid], dtype=torch.float32)
     if xstate:
         d["xstate"] = torch.from_numpy(np.concatenate([np.load(f"{SEQ}/xstate{XTAG}_{s}.npz")["xstate"] for s in seasons]))
@@ -162,27 +163,37 @@ def losses(model, b, multitask, cons=0.0, both=False):
     return losses_o(model, b, multitask, None)
 
 
+def _wm(lt, sel, b):
+    """D87: mean of per-token losses lt (already restricted to sel), weighted by each game's weight b["w"] if present."""
+    if lt.dim() > 1:
+        lt = lt.mean(-1)
+    if "w" not in b:
+        return lt.mean()
+    ww = b["w"][:, None].expand_as(sel)[sel]
+    return (lt * ww).sum() / ww.sum().clamp_min(1e-8)
+
+
 def losses_o(model, b, multitask, o):
     o = model(b) if o is None else o
     m = b["mask"]
     y = b["label"][:, None].expand_as(m).float()
-    L = nn.functional.binary_cross_entropy_with_logits(o["win"][m], y[m])
+    bce = lambda z, t: nn.functional.binary_cross_entropy_with_logits(z, t, reduction="none")
+    ce = lambda z, t: nn.functional.cross_entropy(z, t, reduction="none")
+    L = _wm(bce(o["win"][m], y[m]), m, b)
     if multitask:
         mb = torch.bucketize(b["margin"].clamp(-40, 40), torch.tensor(MARGIN_BINS, device=m.device, dtype=torch.float32))
         mb = mb.clamp(0, len(MARGIN_BINS) - 1)[:, None].expand_as(m)
-        L = L + 0.5 * nn.functional.cross_entropy(o["margin"][m], mb[m])
+        L = L + 0.5 * _wm(ce(o["margin"][m], mb[m]), m, b)
         nxt = torch.zeros_like(b["prev_num"])
         nxt[:, :-1] = b["prev_num"][:, 1:]
         valid = m.clone()
         valid[:, -1] = False
         valid[:, :-1] &= m[:, 1:]
         yb = torch.bucketize(nxt[..., 0] * 10, YDS_EDGES.to(m.device).float())
-        L = L + 0.25 * (nn.functional.cross_entropy(o["yds"][valid], yb[valid])
-                        + nn.functional.binary_cross_entropy_with_logits(o["evt"][valid], nxt[..., 1:4][valid]))
+        L = L + 0.25 * (_wm(ce(o["yds"][valid], yb[valid]), valid, b) + _wm(bce(o["evt"][valid], nxt[..., 1:4][valid]), valid, b))
         if "q_win" in o:  # D79 call-conditioned heads: final win, and play t's own outcome
-            L = L + 0.5 * nn.functional.binary_cross_entropy_with_logits(o["q_win"][m], y[m])
-            L = L + 0.5 * (nn.functional.cross_entropy(o["q_yds"][valid], yb[valid])
-                           + nn.functional.binary_cross_entropy_with_logits(o["q_evt"][valid], nxt[..., 1:4][valid]))
+            L = L + 0.5 * _wm(bce(o["q_win"][m], y[m]), m, b)
+            L = L + 0.5 * (_wm(ce(o["q_yds"][valid], yb[valid]), valid, b) + _wm(bce(o["q_evt"][valid], nxt[..., 1:4][valid]), valid, b))
     return L
 
 
@@ -222,13 +233,16 @@ def main():
     ap.add_argument("--state_set", default="all", choices=["all", "clock"], help="rung 2 = clock, rung 3 = all")
     ap.add_argument("--xstate_tag", default="", help="D62 carryover variant file suffix (e.g. _resetteam)")
     ap.add_argument("--cons", type=float, default=0.0, help="D80: flip-consistency penalty weight (both orientations each step)")
+    ap.add_argument("--train_window", type=int, default=0, help="D87: train only on the last N seasons before the validation season")
+    ap.add_argument("--recency_hl", type=float, default=0.0, help="D87: game weight 0.5**(age/H), age = seasons before the validation season")
+    ap.add_argument("--era", action="store_true", help="D87: rule-regime indicators as extra per-play inputs (needs --state)")
     ap.add_argument("--flip_in", action="store_true", help="D85: flip flag fed into the encoder (context-dependent HFA)")
     ap.add_argument("--both_views", action="store_true", help="D80 control: both orientations every step, no penalty")
     ap.add_argument("--call_head", action="store_true", help="D79: call-conditioned heads for counterfactuals (needs --multitask)")
     args = ap.parse_args(shlex.split(os.environ.get("SUP_ARGS", "")))
     tag = (f"v2_s{args.seed}{'_mt' if args.multitask else ''}{'_flip' if args.flip else ''}"
            f"{'_novegas' if args.no_vegas else ''}{'_init' if args.init_jepa else ''}"
-           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{'_fin' if args.flip_in else ''}{F.CV_SUFFIX}")
+           f"{('_state' if args.state_set == 'all' else '_clock') if args.state else ''}{args.xstate_tag}{'' if args.arch == 'tf' else ('_gru' if args.arch == 'gru' else f'_win{args.window}')}{'' if (args.width, args.layers) == (256, 4) else f'_w{args.width}l{args.layers}'}{args.tag_suffix}{'_call' if args.call_head else ''}{f'_cons{args.cons:g}' if args.cons else ''}{'_both' if args.both_views and not args.cons else ''}{'_fin' if args.flip_in else ''}{f'_tw{args.train_window}' if args.train_window else ''}{f'_hl{args.recency_hl:g}' if args.recency_hl else ''}{'_era' if args.era else ''}{F.CV_SUFFIX}")
     if args.smoke:
         tag, args.max_epochs = "smoke_" + tag, 1
     torch.manual_seed(args.seed)
@@ -245,11 +259,27 @@ def main():
         keep = [i for i, c in enumerate(feats) if args.state_set == "all" or c.startswith("clock")]
         n_extra = len(keep)
         XSIGN = torch.tensor([-1.0 if (feats[i] == "elo_diff" or feats[i].startswith("d_")) else 1.0 for i in keep])
-    (tr, _, _), (va, _, _) = load_seq(F.SPLITS["train"], margins, args.state), load_seq(F.SPLITS["val"], margins, args.state)
+    (tr, _, _), (va, gva, pva) = load_seq(F.SPLITS["train"], margins, args.state), load_seq(F.SPLITS["val"], margins, args.state)
     te, gte, pte = load_seq(F.SPLITS["test"], margins, args.state)
     if args.state:
         for d_ in (tr, va, te):
             d_["xstate"] = d_["xstate"][..., keep]
+    vs = F.SPLITS["val"][0]
+    if args.train_window:  # D87: recency window
+        sel = tr["season"] >= vs - args.train_window
+        tr = {k: v[sel] for k, v in tr.items()}
+        print("TRAIN_WINDOW", args.train_window, "games", int(sel.sum()), flush=True)
+    if args.recency_hl:  # D87: recency weights (training loss only; validation is unweighted)
+        tr["w"] = (0.5 ** ((vs - 1 - tr["season"]).float() / args.recency_hl)).float()
+        print("RECENCY_HL", args.recency_hl, "mean weight", float(tr["w"].mean()), flush=True)
+    if args.era:  # D87: rule regimes (symmetric under the flip)
+        assert args.state
+        cuts = [2011, 2015, 2017, 2018, 2024]  # kickoff to the 35; PAT from the 15; 10-min OT; kickoff/touchback changes; dynamic kickoff
+        for d_ in (tr, va, te):
+            e = torch.stack([(d_["season"] >= c).float() for c in cuts], -1)[:, None, :].expand(-1, d_["mask"].shape[1], -1)
+            d_["xstate"] = torch.cat([d_["xstate"].float(), e], -1)
+        n_extra += len(cuts)
+        XSIGN = torch.cat([XSIGN, torch.ones(len(cuts))])
     if args.smoke:
         tr, va, te = ({k: v[:n] for k, v in d.items()} for d, n in ((tr, 300), (va, 60), (te, 60)))
         gte, pte = gte[:60], pte[:60]
@@ -306,6 +336,13 @@ def main():
         print("FLIPCHK", tag, json.dumps(extra), flush=True)
     if args.val_only:  # D59: rungs are chosen on val; test is scored once at the end (eval_ladder)
         os.makedirs(f"{ROOT}/results/eval", exist_ok=True)
+        # D86: save the selected checkpoint's validation predictions (for ensembles / stacking, fit leave-one-fold-out)
+        mv = va["mask"].numpy()
+        vp = {"game_id": np.repeat(gva[:, None], mv.shape[1], 1)[mv], "play_id": pva[mv].astype(np.int64),
+              "label": va["label"][:, None].expand_as(va["mask"]).numpy()[mv], "p": predict(model, va).numpy()[mv]}
+        if args.flip:
+            vp["p_tta"] = predict(model, va, tta=True).numpy()[mv]
+        pl.DataFrame(vp).write_parquet(f"{ROOT}/results/eval/valpred_{tag}.parquet")
         json.dump({"tag": tag, "args": vars(args), "train_log": log, "best_val_ll": best, **extra},
                   open(f"{ROOT}/results/eval/ladder_{tag}.json", "w"), indent=1)
         print("V2", tag, "val", round(best, 4), "(val only)", flush=True)

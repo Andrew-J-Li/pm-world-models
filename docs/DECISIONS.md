@@ -1042,3 +1042,45 @@ Each point was checked against the code and data.
 - Unit-level ridge or Kalman ratings including defence.
 - Flip augmentation for the JEPA.
 - More than one seed per fold.
+
+## D86 — New goal: the most accurate model, two tracks (2026-12-01, user decision)
+
+**Tracks**, selected and tested the same way and reported separately:
+- **No-market:** football data only, as D58.
+- **With-line:** adds the closing Vegas spread and total. These are known pre-kickoff, so this
+  is not leakage. No in-game market prices in either track.
+
+**Selection.** Only on the 4 rolling validation folds (2020–23).
+- An ingredient joins a track's recipe only if it improves the 4-fold mean and wins most folds.
+- Ingredient studies:
+  - D80: flip variants and Vegas arms.
+  - D81–D83: player ratings, submodels, roster-based Elo start.
+  - D87: recency and rule regimes.
+- **Ensembling / stacking** of the GRU, transformer and per-play network:
+  - every validation run saves its predictions (`valpred_*.parquet`);
+  - the stacker can use game-phase inputs, aimed at R42's late-game and garbage-time weakness;
+  - its gain is measured leave-one-fold-out, so it is never scored on a fold it was fitted on.
+- The winning recipe per track is frozen before any test scoring.
+
+**Test (user decision).**
+- Train the frozen recipe on 1999–2022 (3 seeds, early stopping on 2023), saving checkpoints.
+- Score **2024–25 once, disclosed as the second use of that test set** (after R40, R42).
+- Also score 2026 weeks 1–12 descriptively (also a second look).
+- Paired game bootstrap vs the R40 candidates and nflfastR (Vegas) WP.
+
+## D87 — Training-data recency and rule regimes (user-requested)
+
+**Question:** is old data (e.g. 2002) out of distribution for modern football? Rule changes
+include kickoff to the 35 (2011), PAT from the 15 (2015), 10-minute OT (2017), kickoff and
+touchback changes (2018) and the dynamic kickoff (2024), on top of the trend in passing.
+
+**Arms** (per-play network and GRU, D78 recipe, 4 folds, paired with the `_qbg` baseline):
+- `_tw10`, `_tw15`: train only on the last 10 or 15 seasons before the validation season.
+- `_hl5`, `_hl10`: keep all seasons; game weight 0.5^(age/H), with age counted in seasons
+  before the validation season. Applies to every loss term; validation is unweighted.
+- `_era`: one-hot rule-regime flags (≥ 2011, 2015, 2017, 2018, 2024) as per-play inputs,
+  unchanged by the flip.
+
+**Deferred:** a domain-classifier importance weight (plays that look like recent seasons,
+fitted on training seasons only) is the principled version of "cluster the good data". It is
+next if recency helps.

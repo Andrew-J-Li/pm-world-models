@@ -61,6 +61,7 @@ foreach ($y in 2020, 2021, 2022, 2023) {
     $t = "v2_s$($i)_mt_flip_novegas_state$($xt)$($a)_cos_cv$y"
     colab download -s $SESS "/content/work/results/eval/ladder_$t.json" "results\eval\ladder_$t.json" | Out-Null
     if (Test-Path "results\eval\ladder_$t.json") { Write-Output "GOT $t" } else { Write-Output "MISSING $t" }
+    colab download -s $SESS "/content/work/results/eval/valpred_$t.parquet" "results\eval\valpred\valpred_$t.parquet" | Out-Null
   } }
   colab download -s $SESS "/content/work/results/eval/subfeatures_cv$y.json" "results\eval\subfeatures_cv$y.json" | Out-Null
   $i += 1
