@@ -56,10 +56,13 @@ def line_svg(series, xticks, yfmt="{:.2f}", w=560, h=300, ylo=None, yhi=None, vl
     yhi = max(ys) if yhi is None else yhi
     pad = (yhi - ylo) * 0.06 or 0.01
     ylo, yhi = ylo - pad, yhi + pad
+    yt = _nice(ylo + pad, yhi - pad)
+    # left margin from the widest tick label, so the axis title never sits on the numbers
+    L = (26 if ylab else 8) + int(7.8 * max(len(yfmt.format(t)) for t in yt)) + 10
     X = lambda x: L + (x - x0) / ((x1 - x0) or 1) * (w - L - Rm)
     Y = lambda y: T + (yhi - y) / (yhi - ylo) * (h - T - B)
     g = [f'<svg viewBox="0 0 {w} {h}" width="100%" role="img" aria-label="{aria}" style="max-width:{w + 80}px;display:block">']
-    for t in _nice(ylo + pad, yhi - pad):
+    for t in yt:
         g.append(f'<line x1="{L}" x2="{w - Rm}" y1="{Y(t):.1f}" y2="{Y(t):.1f}" stroke="{RULE}"/>')
         g.append(f'<text x="{L - 8}" y="{Y(t) + 4:.1f}" text-anchor="end" style="{FONT};font-size:13px;fill:{MUTED}">{yfmt.format(t)}</text>')
     for x, lab in xticks:
@@ -85,7 +88,7 @@ def line_svg(series, xticks, yfmt="{:.2f}", w=560, h=300, ylo=None, yhi=None, vl
     if xlab:
         g.append(f'<text x="{(L + w - Rm) / 2:.0f}" y="{h - 6}" text-anchor="middle" style="{FONT};font-size:13px;fill:{MUTED}">{xlab}</text>')
     if ylab:
-        g.append(f'<text x="14" y="{(T + h - B) / 2:.0f}" text-anchor="middle" transform="rotate(-90 14 {(T + h - B) / 2:.0f})" style="{FONT};font-size:13px;fill:{MUTED}">{ylab}</text>')
+        g.append(f'<text x="13" y="{(T + h - B) / 2:.0f}" text-anchor="middle" transform="rotate(-90 13 {(T + h - B) / 2:.0f})" style="{FONT};font-size:13px;fill:{MUTED}">{ylab}</text>')
     g.append("</svg>")
     return "".join(g)
 

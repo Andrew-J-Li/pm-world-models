@@ -2,7 +2,7 @@
 
 Same simple model as the season-drift probe (R44): gradient-boosted trees on the game situation only (down, distance,
 field position, score, clock, timeouts, home). NFL test seasons 2018-2023 only (never 2024+). For test season T, NFL
-training data is 1999..T-1 and college data is 2008..T-1 (college seasons 2004-2007 only warm up the college Elo).
+training data is 1999..T-1 and college data is 2008..min(T-1, 2021) (the public college files end at 2021) (college seasons 2004-2007 only warm up the college Elo).
 
 Arms (each scored on the same NFL plays; paired difference vs NFL only):
   nfl            NFL only
@@ -49,7 +49,9 @@ def fetch_college(s):
             b = urllib.request.urlopen(urllib.request.Request(CURL.format(s=s), headers={"User-Agent": "python-urllib"}), timeout=300).read()
             assert b[-4:] == b"PAR1"
             d = pl.read_parquet(io.BytesIO(b))
-            return d.select([c for c in CC if c in d.columns])
+            d = d.select([c for c in CC if c in d.columns])
+            num = [c for c in d.columns if c not in ("homeTeamName", "awayTeamName", "game_id")]  # column types differ between seasons
+            return d.with_columns([pl.col(c).cast(pl.Float64, strict=False) for c in num] + [pl.col("game_id").cast(pl.Int64, strict=False)])
         except Exception as e:
             print("retry college", s, attempt, repr(e)[:100], flush=True)
             time.sleep(10)
@@ -92,9 +94,8 @@ def college_elo(games):
 def college_plays(d, games, ranks):
     g = games.with_columns(result=(pl.col("hs") - pl.col("as_")).cast(pl.Float64)).select("game_id", "result")
     rk = pl.DataFrame({"game_id": list(ranks), "rk": [max(v) for v in ranks.values()]}, schema={"game_id": games["game_id"].dtype, "rk": pl.Int64})
-    q = (d.filter(pl.col("start.down").is_in([1, 2, 3, 4]) & (pl.col("period") <= 4)
-                  & (pl.col("rush").cast(pl.Int8, strict=False).fill_null(0) + pl.col("pass").cast(pl.Int8, strict=False).fill_null(0)
-                     + pl.col("punt").cast(pl.Int8, strict=False).fill_null(0) + pl.col("fg_attempt").cast(pl.Int8, strict=False).fill_null(0) > 0))
+    q = (d.filter(pl.col("start.down").is_between(1, 4) & (pl.col("period") <= 4)
+                  & (pl.col("rush").fill_null(0) + pl.col("pass").fill_null(0) + pl.col("punt").fill_null(0) + pl.col("fg_attempt").fill_null(0) > 0))
          .join(g, on="game_id", how="inner").join(rk, on="game_id", how="left")
          .with_columns(down=pl.col("start.down"), ydstogo=pl.col("start.distance"), yardline_100=pl.col("start.yardsToEndzone"),
                        score_differential=pl.col("start.pos_score_diff"), game_seconds_remaining=pl.col("start.adj_TimeSecsRem"),
@@ -134,14 +135,14 @@ def main():
         N[s] = SD.plays(SD.fetch(s)).filter(pl.col("result") != 0)
         print("nfl", s, N[s].height, flush=True)
     raw, gl = {}, []
-    for s in range(2004, 2023):
+    for s in range(2004, 2022):  # the public files end at 2021
         raw[s] = fetch_college(s)
         gl.append(college_games(raw[s]))
         print("college", s, raw[s].height, "games", gl[-1].height, flush=True)
     games = pl.concat(gl).sort(["season", "week", "game_id"])
     ranks = college_elo(games)
     C = {}
-    for s in range(2008, 2023):
+    for s in range(2008, 2022):
         C[s] = college_plays(raw[s], games.filter(pl.col("season") == s), ranks)
         print("college plays", s, C[s].height, "top65", C[s].filter(pl.col("rk") <= 65).height, "top25", C[s].filter(pl.col("rk") <= 25).height,
               "home-pos win rate", round(float(C[s].filter(pl.col("is_home") == 1)["y"].mean()), 3), flush=True)
@@ -149,8 +150,8 @@ def main():
     rep = {"tests": TESTS, "college_plays": {str(s): {"all": C[s].height, "top65": C[s].filter(pl.col("rk") <= 65).height, "top25": C[s].filter(pl.col("rk") <= 25).height} for s in C}}
 
     # ---- how different do college plays look? (situation only; game-grouped held-out AUC)
-    nfl_ref = pl.concat([N[s] for s in range(2015, 2023)])
-    col_ref = pl.concat([C[s] for s in range(2015, 2023)])
+    nfl_ref = pl.concat([N[s] for s in range(2015, 2022)])
+    col_ref = pl.concat([C[s] for s in range(2015, 2022)])
     rep["auc_vs_nfl"] = {"college_all": SD.auc(col_ref, nfl_ref, SIT), "college_top65": SD.auc(col_ref.filter(pl.col("rk") <= 65), nfl_ref, SIT),
                          "college_top25": SD.auc(col_ref.filter(pl.col("rk") <= 25), nfl_ref, SIT)}
     print("AUC", rep["auc_vs_nfl"], flush=True)
@@ -162,7 +163,7 @@ def main():
         Xte1 = np.hstack([Xte, np.zeros((len(Xte), 1), np.float32)])
         nfl = pl.concat([N[s] for s in range(1999, t)])
         nfl4 = pl.concat([N[s] for s in range(t - 4, t)])
-        col = pl.concat([C[s] for s in range(2008, t)])
+        col = pl.concat([C[s] for s in range(2008, min(t, 2022))])
         Xn, yn = xy(nfl)
         Xn1 = np.hstack([Xn, np.zeros((len(Xn), 1), np.float32)])
         res["nfl"].append(ll(fit(Xn, yn), Xte, yte))
