@@ -4,7 +4,7 @@ end-to-end, built to address the weaknesses measured so far:
   * no identity embeddings (no team / player ids)            -> identity-drift fix
   * multi-task heads: win (BCE, primary), final-margin bins, next-play outcome
                                                               -> denser supervision
-  * home/away flip augmentation with a flip-flag embedding    -> 2x data, symmetry
+  * home/away flip augmentation with a flip-flag embedding    -> each game mirrored w.p. 1/2 per draw (not 2x data/epoch)
   * optional init from a JEPA encoder (fine-tune all)         -> does pretraining help?
   * optional no-Vegas (zero spread/total inputs)              -> trading-primary
 
