@@ -1395,3 +1395,33 @@ Elo.
   quality-weighted ratings are the step that could raise the ceiling.
 - Baseline caveat: this is Elo only; our deep models also have team efficiency and QB ratings.
   They learn of a QB change only at the new quarterback's first pass.
+
+## R49 — Does our model add information to the Kalshi price? Not detectably (D94 gate)
+
+`results/eval/market_blend.json` (`scripts/market_blend.py`).
+- 2026 plays with a fresh 1-minute Kalshi candle mid: 28,614 plays, 177 games.
+- Logistic blends fitted on weeks 1–8 (120 games), scored on weeks 9–12 (57 games, 9,165 plays).
+- Paired game bootstrap vs the raw mid.
+
+| predictor (scored on weeks 9–12) | log loss | Δ vs raw mid [95% CI] | fitted weights |
+|---|---|---|---|
+| Kalshi mid, raw | 0.4033 | — | — |
+| mid, recalibrated | 0.4038 | +0.0005 [−0.023, +0.024] | 0.97 |
+| mid + GRU | 0.4048 | +0.0015 [−0.022, +0.024] | mid 0.61, GRU 0.38 |
+| mid + per-play network | 0.4068 | +0.0035 | mid 0.57, model 0.42 |
+| mid + nflfastR Vegas WP | 0.4080 | +0.0048 | mid 0.21, Vegas WP 0.75 |
+| GRU, raw (no market) | 0.4176 | +0.0143 [−0.010, +0.042] | — |
+
+- On weeks 1–8 the fit gives the GRU a 0.38 weight. Out of sample that blend is no better than
+  the mid alone.
+- Nothing beats the raw mid on the later weeks.
+- With 57 test games the intervals are ±0.02, so a small contribution cannot be excluded.
+- Median quoted spread at the snap: 1¢.
+- Our GRU and the mid differ by 4.9¢ on average, and by more than half the spread plus 2¢ on
+  59% of plays. The model disagrees with the market by more than trading costs most of the
+  time, while being no more accurate. Those disagreements are our noise, not the market's.
+
+**Reading:**
+- No evidence of a fair-value edge.
+- Any market-making case would have to rest on microstructure (spread capture vs being picked
+  off), where we have no speed advantage and no live data feed.

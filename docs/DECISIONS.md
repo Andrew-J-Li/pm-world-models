@@ -1285,3 +1285,28 @@ log loss, walk-forward over 2016–2023. Arms:
 - In-game features may use only plays before the current snap.
 - Snap counts of the game being predicted are never an input (the oracle arm is a diagnostic
   only).
+
+## D94 — Market making and training on Kalshi data: gate first (2026-12-01, user question)
+
+**Scope.** Research and simulation only; no orders are placed by this project, and nothing here
+is trading advice.
+
+**Data we hold:**
+- exact top-of-book tape with sizes for 49 games (2026 weeks 2–5, ~3.3M quote updates);
+- 1-minute candles for 177 games;
+- Polymarket 1-minute prices.
+
+**Gate 1 (done, R49): does the model add information to the price?** A blend fitted on early
+weeks is no better than the mid alone on later weeks. No fair-value edge shown.
+
+**Gate 2 (proposed, not started): is passive quoting profitable before any model?**
+- On the 49-game tape, simulate a naive quoter resting at the best bid and ask.
+- Measure spread captured against the price move after the fill (markouts at 5 s, 30 s and the
+  next snap), by game state.
+- Assume conservative fills (filled only when the opposite side trades through) and include fees.
+- Pre-set reading: if the net is negative in every state, the question is closed.
+
+**Not done:**
+- Training a deep model on Kalshi prices. 49 games is too few, and a model given the mid simply
+  becomes the mid.
+- Any market claim would also need 2026 weeks 13+ kept untouched as its test.
