@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body><title>NFL World Model</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="style.css">
+<nav class="top"><div class="in"><a class="brand" href="index.html">NFL World Model</a><div class="links"><a class="l" href="index.html">Overview</a><a class="l" href="data.html">Data</a><a class="l" href="fundamentals.html">Fundamentals</a><a class="l" href="winprob.html">Win probability</a><a class="l" href="jepa.html">JEPA</a><a class="l" href="football.html">Football IQ</a><a class="l" href="counterfactuals.html">Counterfactuals</a><a class="l" href="markets.html">Markets</a><a class="l" href="models.html">Models</a><a class="l" href="audit.html" aria-current="page">Audit trail</a><a class="l" href="limits.html">Limits</a></div></div></nav>
+<main class="wrap">
+<header class="page"><div class="kicker">Audit trail</div><h1>Decisions, audits and corrections</h1><p class="lede">What changed the results, in order, with the decision or result number (docs/DECISIONS.md, docs/RESULTS.md).</p></header><h2>Decisions that shaped the results</h2>
+<ul class="timeline">
+<li><b>Splits fixed in advance (D1–D10).</b> Train 1999–2022, validation 2023, test 2024–25; 2026 never used to fit or select (D64).</li>
+<li><b>Identity drift (R16, D61).</b> Fixed team/player embeddings let models memorise who was playing. Replaced with team and QB strength computed only from earlier games.</li>
+<li><b>No market inputs until the end (D58).</b> The pregame spread and total were worth 0.037 log loss and masked everything else. All current models exclude them.</li>
+<li><b>Training schedule fix (D65).</b> Early stopping after 3 bad epochs had stopped some seeds at epoch 4. Every comparison was re-run with cosine decay and patience 8.</li>
+<li><b>Three pre-registered candidates (D71).</b> Best simple, best sequence, best JEPA; one Holm-corrected test.</li>
+<li><b>Strict pre-snap submodels (D73).</b> Stacked features from submodels that see nothing about the current play, out-of-fold.</li>
+<li><b>Carryover alternatives (D74) and a memorisation test (D75)</b>, recorded before results.</li></ul>
+<h2>External audits</h2>
+<ul class="timeline">
+<li><b>Audit 1 → D72.</b> Validation on 285 games was too noisy (paired SE ≈ 0.003): selection moved to four rolling seasons (2020–23). 2024–25 disclosed as not blind; 2026 added as a prospective check. Trick-play quarterbacks fixed. Market timing verified. nflfastR's model date cited. Reset rows clarified. Static-vs-dynamic JEPA probes and a short-horizon JEPA added.</li>
+<li><b>Audit 2 → D76.</b> The per-play network was mislabelled as a sequence model (moved to "simple"). Roster continuity made non-QB only. Sparsity logged for the memorisation test. Training window locked identically for all three candidates.</li></ul>
+<h2>Corrections and losses</h2>
+<ul class="timeline">
+<li><b>Elo team codes.</b> Play-by-play and schedules use different codes for relocated teams (LA/STL, LAC/SD, LV/OAK). Elo is computed from play-by-play results with a coverage check.</li>
+<li><b>Kalshi candles.</b> The live endpoint renamed its price fields, leaving 73% of 2026 bids empty; fixed, coverage 48 → 177 games.</li>
+<li><b>Stale logs</b> from mid-training downloads had fed the site; refreshed.</li>
+<li><b>R25 withdrawn.</b> A claimed 2–4 s market reaction lag rested on a wrong assumption about play length; touchdown plays last ~4.2 s, and the market reacts within ~1 s of the score (R26).</li>
+<li><b>Timeout rows</b> carry out-of-order timestamps; excluded when finding the next play (D66).</li>
+<li><b>Trick-play quarterbacks</b> (WR/RB/punter passes) had become the "active QB" on 0.2–0.4% of team-plays; fixed (D72).</li>
+<li><b>Injury state and penalty/play-call extras</b> made both the transformer and the small MLP worse; dropped (R29, R30, R32). A cross-session file difference could not be fully ruled out.</li>
+<li><b>GPU VM reclaimed twice.</b> The transformer size sweep and the round 9–13 checkpoints were lost; result files were kept (one reconstructed from the run log, as noted). The four-season re-run retrains everything that matters.</li></ul>
+<footer>nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 (each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · exception: the Kalshi backtest (R14) refit its models on 1999–2024 with 2025 for early stopping · CIs: paired game-level bootstrap.</footer>
+</main>
+<script src="chart.js"></script>
+<script>(function(){const L=window.lineChart;window.lineChart=function(h){if(h)return L.apply(this,arguments)};})();</script>
+<script>{}</script>
+</body></html>

@@ -260,12 +260,55 @@ def build(ctx):
     return cards
 
 
+STATUS = {  # D76 pools; everything not listed is superseded by the no-market / current-state rules
+    "s5_state": "candidate pool", "h_win0": "candidate pool", "h_win1": "candidate pool", "h_gru": "candidate pool",
+    "jepa_ema_nomarket": "candidate pool",
+    "mlp_novegas": "baseline", "s5_base": "baseline", "jepa_untrained_nomarket": "baseline", "spread_only": "baseline", "elo_pregame": "baseline",
+    "s5_clock": "dropped", "s5_state_resetteam": "dropped", "s5_state_resetall": "dropped", "s5_jepa_init": "dropped",
+    "s5_state_inj": "dropped", "s5_state_px": "dropped", "h_win4": "dropped", "h_win16": "dropped", "jepa_sigreg_nomarket": "dropped"}
+FAMILY = [("Feature models and simple references", ("Feature model", "Reference")),
+          ("Supervised networks: per-play and sequence", ("Deep supervised", "Deep supervised (sequence)")),
+          ("JEPA latents", ("JEPA",)),
+          ("External models and markets", ("External reference",))]
+
+
+def status_of(c):
+    if c["id"] in STATUS:
+        return STATUS[c["id"]]
+    if c["kind"] == "External reference":
+        return "reference"
+    if c["id"].startswith("act"):
+        return "case study"
+    return "superseded"
+
+
 def render(cards, head, src):
+    groups = []
+    for title, kinds in FAMILY:
+        cs = [c for c in cards if c["kind"] in kinds]
+        if cs:
+            groups.append((title, cs))
+    seen = {c["id"] for _, cs in groups for c in cs}
+    rest = [c for c in cards if c["id"] not in seen]
+    if rest:
+        groups.append(("Other", rest))
+    jump = ('<nav class="jump">' + " · ".join(f'<a href="#fam{i}">{t}</a> ({len(cs)})' for i, (t, cs) in enumerate(groups)) + "</nav>"
+            '<p class="muted">Tags: <span class="tag t-candidate-pool">candidate pool</span> in the final selection (D71, D76) · '
+            '<span class="tag t-baseline">baseline</span> comparison bar · <span class="tag t-dropped">dropped</span> tested, did not help · '
+            '<span class="tag t-superseded">superseded</span> earlier phase (market inputs or identity embeddings) · '
+            '<span class="tag t-reference">reference</span> external · <span class="tag t-case-study">case study</span></p>')
+    html = jump
+    for i, (title, cs) in enumerate(groups):
+        html += f'<h2 id="fam{i}">{title}</h2>' + _render_cards(cs)
+    return html
+
+
+def _render_cards(cards):
     out = []
     for c in cards:
         cfg = "".join(f"<dt>{k}</dt><dd>{v}</dd>" for k, v in c.get("config", []))
         res = "".join(f"<li>{lab}: <b>{val}</b> <span class=\"muted\">({rs})</span></li>" for lab, val, rs in c["results"])
-        out.append(f'<article class="card" id="{c["id"]}"><div class="kind">{c["kind"]}</div><h3>{c["name"]}</h3>'
+        out.append(f'<article class="card" id="{c["id"]}"><div class="kind">{c["kind"]} <span class="tag t-{status_of(c).replace(' ', '-')}">{status_of(c)}</span></div><h3>{c["name"]}</h3>'
                    f'<p>{c["summary"]}</p><dl><dt>Architecture</dt><dd>{c["arch"]}</dd>{cfg}'
                    f'<dt>Inputs</dt><dd>{c["inputs"]}</dd><dt>Training</dt><dd>{c["training"]}</dd>'
                    + (f'<dt>Readout</dt><dd>{c["readout"]}</dd>' if c.get("readout") else "")

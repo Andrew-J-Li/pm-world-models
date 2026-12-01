@@ -18,8 +18,9 @@ R = "results"
 OUT = "site"
 BRAND = "NFL World Model"
 PAGES = [("index.html", "Overview"), ("data.html", "Data"), ("fundamentals.html", "Fundamentals"),
-         ("jepa.html", "JEPA"), ("probes.html", "Probes"), ("winprob.html", "Win probability"),
-         ("football.html", "Football IQ"), ("counterfactuals.html", "Counterfactuals"), ("kalshi.html", "Kalshi"), ("models.html", "Models"), ("limits.html", "Limits")]
+         ("winprob.html", "Win probability"), ("jepa.html", "JEPA"), ("football.html", "Football IQ"),
+         ("counterfactuals.html", "Counterfactuals"), ("markets.html", "Markets"), ("models.html", "Models"),
+         ("audit.html", "Audit trail"), ("limits.html", "Limits")]
 FOOT = ("nflverse play-by-play 1999–2026 · win-probability models: train 1999–2022, validation 2023, test 2024–25 "
         "(each frozen config evaluated once) · 2026 is never used to fit or select any model: it is held out for market "
         "comparisons only (Kalshi tape 2026-09-15 → 10-09; Kalshi candlesticks and Polymarket through ~week 13) · "
@@ -31,7 +32,14 @@ def jl(p):
     return json.load(open(p, encoding="utf-8")) if os.path.exists(p) else None
 
 
+BUF = {}
+
+
 def page(fn, body, script=""):
+    BUF[fn] = [body, script]
+
+
+def write_page(fn, body, script=""):
     nav = "".join(f'<a class="l" href="{f}"{" aria-current=\"page\"" if f == fn else ""}>{t}</a>' for f, t in PAGES)
     html = f"""<title>{BRAND}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -44,12 +52,117 @@ def page(fn, body, script=""):
 <footer>{FOOT}</footer>
 </main>
 <script src="chart.js"></script>
+<script>(function(){{const L=window.lineChart;window.lineChart=function(h){{if(h)return L.apply(this,arguments)}};}})();</script>
 <script>{{{script}}}</script>
 """
     if fn != "index.html":
         html = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
                 'content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body>' + html + "</body></html>")
     open(os.path.join(OUT, fn), "w", encoding="utf-8").write(html)
+
+
+import re as _re
+
+
+def split_sections(body):
+    """-> (preamble, [(title, html)]) split at each <h2>."""
+    idx = [m.start() for m in _re.finditer(r"<h2[ >]", body)]
+    if not idx:
+        return body, []
+    pre = body[:idx[0]]
+    secs = []
+    for a, b in zip(idx, idx[1:] + [len(body)]):
+        h = body[a:b]
+        title = _re.sub(r"<[^>]+>", "", _re.search(r"<h2[^>]*>(.*?)</h2>", h, _re.S).group(1)).strip()
+        secs.append((title, h))
+    return pre, secs
+
+
+def take(secs, startswith):
+    for i, (t, h) in enumerate(secs):
+        if t.startswith(startswith):
+            return secs.pop(i)[1]
+    return ""
+
+
+def collapse(html, label):
+    """Keep the h2 visible; fold everything after it into <details>."""
+    m = _re.search(r"</h2>", html)
+    if not m:
+        return html
+    return html[:m.end()] + f'<details class="fold"><summary>{label}</summary>' + html[m.end():] + "</details>"
+
+
+def fold_tables(html, label="Show table"):
+    return _re.sub(r'(<div class="tablewrap">.*?</table></div>)', lambda m: f'<details class="fold"><summary>{label}</summary>{m.group(1)}</details>', html, flags=_re.S)
+
+
+def reorganize():
+    # ---- Markets page: everything about Kalshi/Polymarket in one place
+    d_pre, d_secs = split_sections(BUF["data.html"][0])
+    f_pre, f_secs = split_sections(BUF["fundamentals.html"][0])
+    w_pre, w_secs = split_sections(BUF["winprob.html"][0])
+    k_pre, k_secs = split_sections(BUF["kalshi.html"][0])
+    extract = take(d_secs, "Kalshi NFL extract")
+    clock = take(d_secs, "Does nflverse")
+    reprice = take(f_secs, "3 · How fast").replace("3 · How fast", "How fast", 1)
+    mk = take(w_secs, "Markets as win-probability models")
+    mbody = (head("Markets", "Kalshi and Polymarket: the best win-probability model, and no edge",
+                  "The market data, whether its clock lines up with the play-by-play, how accurate the prices are, how fast they move after a touchdown, what a trade costs, and the backtest.")
+             + LLNOTE + extract + clock + mk + reprice + "".join(h for _, h in k_secs))
+    BUF["markets.html"] = [mbody, BUF["fundamentals.html"][1] + BUF["kalshi.html"][1]]
+    del BUF["kalshi.html"]
+    f_secs = [(t, h.replace("4 · Who is playing", "3 · Who is playing", 1)) for t, h in f_secs]
+    d_secs = [(t, fold_tables(h) if t.startswith(("Play-by-play, every season", "Field coverage")) else h) for t, h in d_secs]
+    BUF["data.html"][0] = d_pre + "".join(h for _, h in d_secs)
+    BUF["fundamentals.html"][0] = f_pre + "".join(h for _, h in f_secs)
+
+    # ---- Win probability: lead with the current (no-market) story and the final-test design
+    hdr_end = w_pre.index("</header>") + len("</header>")
+    rest_pre = w_pre[hdr_end:]
+    nomkt = take(w_secs, "No market inputs")
+    final = """<h2>The final test (pre-registered)</h2>
+<p>Written down before any of its numbers exist (D71, amended by D72 and D76 after two external audits).</p>
+<ol class="steps"><li><b>Three candidates,</b> no market inputs:
+  <ul><li><b>best simple model</b>: per play, no game history (small MLP ± team/QB state ± strictly pre-snap submodel features; or the per-play network with the transformer's multitask + flip recipe);</li>
+  <li><b>best sequence model</b>: uses earlier plays (window over the previous play, GRU, or transformer);</li>
+  <li><b>best JEPA</b>: frozen self-supervised encoder + tuned readout.</li></ul></li>
+<li><b>Chosen on four validation seasons</b> (2020, 2021, 2022, 2023; each trained only on earlier seasons), by the mean over the four. Ties within one standard error go to the simpler model.</li>
+<li><b>Trained identically:</b> 1999–2022, early stopping and any readout choice on 2023, 3 seeds; the prediction is the average of the seeds.</li>
+<li><b>Scored once on 2024–25:</b> each candidate vs the no-market hand-feature MLP, plus the three pairwise comparisons; 6 tests, Holm-corrected. 2024–25 has been looked at in earlier phases, so it is disclosed as not blind.</li>
+<li><b>Prospective check on 2026 weeks 1–12,</b> which has never been used to fit or select anything. Markets and nflfastR are shown alongside, descriptively.</li></ol>""" + pending("Results appear here after round 15 (four-season validation) and the final runs.")
+    earlier = (rest_pre.replace("<figure>", "<h2>Earlier phase: with market inputs (test 2024–25)</h2><p>Before the no-market rule (D58), models could use the pregame spread and total. These were scored once on test and are kept for reference; every one trails nflfastR's Vegas-anchored model.</p><figure>", 1))
+    w_head = head("Win probability", "Where the no-market models stand, and the final test",
+                  "Since D58 every model is built without market inputs and selected on validation; one pre-registered test comes at the end. Earlier with-market results are kept further down.")
+    BUF["winprob.html"][0] = w_head + LLNOTE + final + nomkt + earlier + "".join(h for _, h in w_secs)
+
+    # ---- JEPA page absorbs Probes: current result up top, the with-market history folded
+    p_pre, p_secs = split_sections(BUF["probes.html"][0])
+    now = take(p_secs, "Without market inputs")
+    now = now.replace("Without market inputs, three seeds", "What the latent knows about who wins (no market inputs, 3 seeds)", 1)
+    p_intro = p_pre[p_pre.index("</header>") + len("</header>"):]
+    p_intro = p_intro.replace(LLNOTE, "")
+    hist = ('<h2>Earlier phase: probes with market inputs, the supervised transformer, identity drift</h2>'
+            '<details class="fold"><summary>Show the earlier probe results</summary>' + p_intro + "".join(h for _, h in p_secs) + "</details>")
+    j_pre, j_secs = split_sections(BUF["jepa.html"][0])
+    out = []
+    for t, h in j_secs:
+        if t.startswith("All runs"):
+            out.append(now)
+            out.append(hist)
+            out.append(collapse(h, "Show every training run"))
+        else:
+            out.append(h)
+    BUF["jepa.html"][0] = j_pre + "".join(out)
+    del BUF["probes.html"]
+
+    # ---- Football IQ: fold the principal-components table
+    fb_pre, fb_secs = split_sections(BUF["football.html"][0])
+    BUF["football.html"][0] = fb_pre + "".join(collapse(h, "Show the table") if t.startswith("What do the main directions") else h for t, h in fb_secs)
+
+    # ---- Audit trail page
+    BUF["audit.html"] = [head("Audit trail", "Decisions, audits and corrections",
+                              "What changed the results, in order, with the decision or result number (docs/DECISIONS.md, docs/RESULTS.md).") + AUDIT_HTML, ""]
 
 
 def head(kicker, h1, lede):
@@ -91,6 +204,31 @@ def curve(tag, f):
 
 f4 = lambda x: f"{x:.4f}"
 ci = lambda c: f"[{c[0]:+.3f}, {c[1]:+.3f}]"
+
+
+AUDIT_HTML = """<h2>Decisions that shaped the results</h2>
+<ul class="timeline">
+<li><b>Splits fixed in advance (D1–D10).</b> Train 1999–2022, validation 2023, test 2024–25; 2026 never used to fit or select (D64).</li>
+<li><b>Identity drift (R16, D61).</b> Fixed team/player embeddings let models memorise who was playing. Replaced with team and QB strength computed only from earlier games.</li>
+<li><b>No market inputs until the end (D58).</b> The pregame spread and total were worth 0.037 log loss and masked everything else. All current models exclude them.</li>
+<li><b>Training schedule fix (D65).</b> Early stopping after 3 bad epochs had stopped some seeds at epoch 4. Every comparison was re-run with cosine decay and patience 8.</li>
+<li><b>Three pre-registered candidates (D71).</b> Best simple, best sequence, best JEPA; one Holm-corrected test.</li>
+<li><b>Strict pre-snap submodels (D73).</b> Stacked features from submodels that see nothing about the current play, out-of-fold.</li>
+<li><b>Carryover alternatives (D74) and a memorisation test (D75)</b>, recorded before results.</li></ul>
+<h2>External audits</h2>
+<ul class="timeline">
+<li><b>Audit 1 → D72.</b> Validation on 285 games was too noisy (paired SE ≈ 0.003): selection moved to four rolling seasons (2020–23). 2024–25 disclosed as not blind; 2026 added as a prospective check. Trick-play quarterbacks fixed. Market timing verified. nflfastR's model date cited. Reset rows clarified. Static-vs-dynamic JEPA probes and a short-horizon JEPA added.</li>
+<li><b>Audit 2 → D76.</b> The per-play network was mislabelled as a sequence model (moved to "simple"). Roster continuity made non-QB only. Sparsity logged for the memorisation test. Training window locked identically for all three candidates.</li></ul>
+<h2>Corrections and losses</h2>
+<ul class="timeline">
+<li><b>Elo team codes.</b> Play-by-play and schedules use different codes for relocated teams (LA/STL, LAC/SD, LV/OAK). Elo is computed from play-by-play results with a coverage check.</li>
+<li><b>Kalshi candles.</b> The live endpoint renamed its price fields, leaving 73% of 2026 bids empty; fixed, coverage 48 → 177 games.</li>
+<li><b>Stale logs</b> from mid-training downloads had fed the site; refreshed.</li>
+<li><b>R25 withdrawn.</b> A claimed 2–4 s market reaction lag rested on a wrong assumption about play length; touchdown plays last ~4.2 s, and the market reacts within ~1 s of the score (R26).</li>
+<li><b>Timeout rows</b> carry out-of-order timestamps; excluded when finding the next play (D66).</li>
+<li><b>Trick-play quarterbacks</b> (WR/RB/punter passes) had become the "active QB" on 0.2–0.4% of team-plays; fixed (D72).</li>
+<li><b>Injury state and penalty/play-call extras</b> made both the transformer and the small MLP worse; dropped (R29, R30, R32). A cross-session file difference could not be fully ruled out.</li>
+<li><b>GPU VM reclaimed twice.</b> The transformer size sweep and the round 9–13 checkpoints were lost; result files were kept (one reconstructed from the run log, as noted). The four-season re-run retrains everything that matters.</li></ul>"""
 
 
 LLNOTE = ("<details class=\"llnote\"><summary><b>How to read log loss</b> (and what it means in plain probabilities)</summary>"
@@ -202,12 +340,28 @@ def main():
         v = [x["best_val_ll"] for x in v if x]
         return st.mean(v) if len(v) == 3 else None
     v_state, v_win0, v_base = _mean_val("_state"), _mean_val("_state_win0"), _mean_val("")
+    _ms0 = jl(f"{R}/eval/mlp_state.json") or {"arms": {}}
+    _ov = []
+    for lab, sub_, val, cls in (("small MLP · hand features", "per play · simple", _ms0["arms"].get("feat", {}).get("val_mean"), "v"),
+                                ("small MLP · + team/QB state", "per play · simple", _ms0["arms"].get("feat+state", {}).get("val_mean"), "v"),
+                                ("transformer · no team state", "whole game · sequence", v_base, "jepa"),
+                                ("transformer · + team/QB state", "whole game · sequence", v_state, "jepa"),
+                                ("per-play network · + team/QB state", "this play only · multitask + flip recipe · simple", v_win0, "v"),
+                                ("GRU · + team/QB state", "whole game · sequence", _mean_val("_state_gru"), "jepa"),
+                                ("window · + previous play", "two plays · sequence", _mean_val("_state_win1"), "jepa")):
+        if val:
+            _ov.append((lab, sub_, val, cls))
+    _ov.sort(key=lambda r: r[2])
+    overview_chart = ("<h2>Where the no-market models stand</h2>"
+                      '<div class="legend"><span><i class="sw v"></i>per-play (simple)</span><span><i class="sw" style="background:var(--c3)"></i>uses earlier plays (sequence)</span></div>'
+                      + "<figure>" + hrows(_ov, _ov[0][2], 0.012) + "<figcaption>Validation log loss on 2023 (3-seed means; lower is better). Screening only: 2023 has 285 games, so gaps under ~0.003 are noise. Final selection uses four seasons (2020–23) and the winners face one pre-registered test (Win probability page).</figcaption></figure>") if _ov else ""
     body += f"""<div class="stats">
  <div class="stat"><div class="v">0.03–0.04</div><div class="k">how much the Kalshi and Polymarket mids beat our best model <i>without</i> market inputs: about the value of the pregame line. With the closing line, models tie the markets (R20)</div></div>
  <div class="stat"><div class="v">{f4(v_state) if v_state else '–'}</div><div class="k">best no-market model so far (validation 2023): transformer + current team/QB strength carried over the offseason, vs {f4(0.4723)} for a plain MLP (R24)</div></div>
  <div class="stat"><div class="v">≈</div><div class="k">the JEPA without market inputs vs an untrained encoder: 0.4881 vs 0.4893 test (R22). Healthy, not collapsed, but not more informative</div></div>
  <div class="stat"><div class="v">~1 s</div><div class="k">Kalshi starts repricing a touchdown within about a second of the score; about 6¢ in total, half of it within 2–3 s (R26)</div></div>
 </div>
+{overview_chart}
 <h2>The short version</h2>
 <p>Each game becomes a sequence of play tokens: the pre-snap state plus what happened on the previous play. A causal transformer encodes the game so far, and a JEPA predictor forecasts the <b>latent</b> state 1–32 plays ahead. We trained it with four ways of preventing collapse, probed what the latent knows, and compared everything with simple models and the betting market on the same plays.</p>
 <p><b>The market is the best win-probability model.</b> Kalshi and Polymarket mids agree to within 0.001 log loss. A model given the closing Vegas line ties them; without any market input, every model is 0.03–0.04 worse, about what the pregame line is worth. There is no trading edge: touchdowns are repriced within seconds and a round trip costs 1.5–2.5¢ a side.</p>
@@ -219,12 +373,12 @@ def main():
 <div class="pages">
  <a href="data.html"><div class="t">Data</div><div class="d">28 seasons of play-by-play, how penalties and injuries are encoded, the home/away flip, and the Kalshi extract.</div></a>
  <a href="fundamentals.html"><div class="t">Fundamentals</div><div class="d">What is predictable before any model: state sufficiency, the value of the Vegas line, how fast Kalshi reprices a touchdown, and current team/QB strength.</div></a>
- <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, every training run.</div></a>
- <a href="probes.html"><div class="t">Probes</div><div class="d">Frozen latents vs handcrafted, untrained and supervised bars; the identity-memorisation diagnosis.</div></a>
+ <a href="jepa.html"><div class="t">JEPA</div><div class="d">Architecture, two kinds of collapse, how it is trained, what the latent knows, every run.</div></a>
  <a href="winprob.html"><div class="t">Win probability</div><div class="d">Every model against nflfastR's Vegas WP, the markets as WP models, and the no-market ladder on validation.</div></a>
  <a href="football.html"><div class="t">Football IQ</div><div class="d">Does the JEPA understand football? Field heatmaps, drive outcomes and play-call anticipation, vs real outcomes.</div></a>
  <a href="counterfactuals.html"><div class="t">Counterfactuals</div><div class="d">Run vs pass at the goal line with a stochastic world model, and the Super Bowl XLIX call.</div></a>
- <a href="kalshi.html"><div class="t">Kalshi</div><div class="d">Market calibration, clock alignment, and a hold-to-settlement backtest.</div></a>
+ <a href="markets.html"><div class="t">Markets</div><div class="d">Kalshi and Polymarket as win-probability models, how fast they reprice a touchdown, what a trade costs, and the backtest.</div></a>
+ <a href="audit.html"><div class="t">Audit trail</div><div class="d">The decisions that shaped the results, both external audits, and every correction.</div></a>
  <a href="models.html"><div class="t">Models</div><div class="d">One card per model behind every number: architecture, inputs, training, results.</div></a>
  <a href="limits.html"><div class="t">Limits</div><div class="d">Assumptions, known shortfalls, next experiments, and how to reproduce.</div></a>
 </div>"""
@@ -879,7 +1033,7 @@ def main():
 <p class="muted">2026 in-game states are much harder than the 2024–25 test (log loss 0.53–0.57 vs 0.447): a small, upset-heavy sample. Conclusions are "no detectable edge", not "no edge".</p>"""
     else:
         body += pending("Running: calibration of the no-Vegas MLP vs the Kalshi mid on in-game states (tuned on weeks 2–3, tested on weeks 4–5), then a hold-to-settlement backtest with fees, depth-capped size, per-week results and game-clustered errors. The clock alignment check (Data page) must pass first.")
-    page("kalshi.html", body)
+    page("kalshi.html", body, "")
 
     # ================= models: one card per specific model (scripts/site_models.py)
     import site_models as SM
@@ -915,7 +1069,10 @@ def main():
 <h2>Reproducing</h2>
 <p>Everything is on the <code>nfl</code> branch. <code>scripts/filter_kalshi_nfl.py</code> and <code>summarize_kalshi_nfl.py</code> (Azure extract), <code>extract_kalshi_ml.py</code> (quote series), <code>fetch_nflverse.py</code>, <code>profile_nflverse.py</code>, <code>build_seq.py</code> (tokens), <code>run_baselines.py</code>, <code>train_jepa.py</code> with <code>sweep.py</code> (JEPA), <code>eval_wp.py</code> and <code>mlp_probe.py</code> (probes), <code>train_sup.py</code> and <code>train_sup2.py</code> (supervised and sequence models, incl. window/GRU and size sweep), <code>build_state_seq.py</code> and <code>nflwm/strength.py</code> (team/QB state), <code>build_injury.py</code> and <code>nflwm/injury.py</code> (injuries), <code>mlp_state.py</code>, <code>market_accuracy.py</code>, <code>kalshi_reprice.py</code>, <code>counterfactual.py</code>, <code>fingerprint_probe.py</code>, <code>kalshi_fundamentals.py</code>, <code>kalshi_backtest.py</code>. Decisions are in <code>docs/DECISIONS.md</code>, the evaluation bar in <code>docs/EVALUATION.md</code>.</p>"""
     page("limits.html", body)
-    for old in ("jepa_old.html",):
+    reorganize()
+    for fn, (b, sc) in BUF.items():
+        write_page(fn, b, sc)
+    for old in ("jepa_old.html", "probes.html", "kalshi.html"):
         if os.path.exists(os.path.join(OUT, old)):
             os.remove(os.path.join(OUT, old))
     print("site built:", sorted(os.listdir(OUT)))

@@ -139,3 +139,15 @@ td small { font-size: 12px; }
 details.llnote { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 14px; margin: 14px 0; background: var(--surface); font-size: 14px; }
 details.llnote summary { cursor: pointer; }
 details.llnote ul { margin: 6px 0 6px 18px; padding: 0; }
+details.fold { margin: 8px 0 14px; }
+details.fold > summary { cursor: pointer; color: var(--accent); font-size: 14px; margin-bottom: 8px; }
+nav.jump { font-size: 14px; margin: 6px 0 10px; line-height: 1.8; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 6px; vertical-align: 1px; border: 1px solid currentColor; }
+.t-candidate-pool { color: var(--pos); }
+.t-baseline { color: var(--accent); }
+.t-dropped { color: var(--neg); }
+.t-superseded { color: var(--muted); }
+.t-reference { color: var(--c2); }
+.t-case-study { color: var(--c3); }
+ul.timeline { padding-left: 18px; }
+ul.timeline li { margin: 0 0 10px; }
