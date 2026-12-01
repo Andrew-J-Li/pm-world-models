@@ -1027,7 +1027,15 @@ def main():
                 d = det[k]["lynch"]["counterfactuals"].get(n) if det[k] else None
                 row.append(sgn(d["delta_vs_actual_k1"]) if d else "–")
             lr.append(row)
-        body += ("<h3>The Lynch call itself</h3><p>Change in Seattle's win probability one play ahead versus the actual pass, in percentage points.</p>"
+        import site_lynch as SL
+        ent = {}
+        for n in ln:
+            k = SL.KEYMAP.get(n)
+            if k:
+                v = [x["lynch"]["counterfactuals"][n]["delta_vs_actual_k1"] * 100 for x in s2]
+                ent[k] = (sum(v) / len(v), min(v), max(v))
+        body += "<h3>The Lynch call itself</h3>" + SL.lynch_graphic(ent, "Model: the stochastic action JEPA, mean of 3 seeds.")
+        body += ("<p>Every model, in percentage points:</p>"
                  + table(["counterfactual", mcard("stochastic s0", "act_mdn"), "s1", "s2", mcard("deterministic EMA", "act_ema"), mcard("deterministic SIGReg", "act_sigreg")], lr)
                  + "<p><b>Reading it.</b> Lynch up the middle from shotgun is positive on every stochastic seed (+6 to +15). The other run variants flip sign across seeds. The two earlier deterministic models disagree with each other in sign (−31 vs +14), because a single \"expected next state\" averages a touchdown and a turnover into a state that is neither. The play stays an illustration; the pooled goal-line result above is the finding.</p>")
     vrow = []
