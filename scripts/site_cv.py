@@ -201,5 +201,29 @@ def markets_final_section(mcard):
     html += ("<p><b>Reading it.</b> With no market inputs at all, the GRU closes about three quarters of the gap between a hand-feature model and the markets (from +0.038 to +0.010) "
              "and is no longer statistically distinguishable from Kalshi or Polymarket on 177 games, while the hand-feature model is clearly worse. That is not evidence of parity or of an edge: "
              "the sample is small and the GRU is still about 0.01 behind on average. On the 49 early-season games with exact bid/ask, all three models score better than the Kalshi mid, but the intervals are wide and include zero.</p>"
+             "<p><b>Checks.</b> Each table uses only plays where that market had a fresh price, so the plays differ slightly between tables (the GRU scores 0.4785 on the Kalshi plays, 0.4763 on the Polymarket plays, 0.4779 on all 2026 plays); compare differences only within a table. "
+             "The 1-minute candle cannot see the play: it is taken at a minute boundary at or before the snap, and on the same 7,483 plays it scores exactly like the exact bid/ask tape (0.5489 vs 0.5489, difference [−0.0010, +0.0008]). "
+             "nflfastR's models were built in 2020 (fastrmodels; build code dated 2020-09-28), before every season scored here.</p>"
              '<p class="src">Source: <code>results/eval/final_markets_2026.json</code> (<code>scripts/final_markets.py</code>, R41)</p>')
     return html
+
+
+def leverage_section():
+    r = jl(f"{R}/eval/final_leverage.json")
+    if not r:
+        return ""
+    lab = {"all": "all plays", "competitive": "competitive (reference WP 20–80%)", "late_close": "<b>late and close</b> (4th quarter/OT, reference WP 20–80%)",
+           "garbage": "<b>garbage time</b> (reference WP &lt; 3% or &gt; 97%)"}
+    rows = []
+    for k in ("all", "competitive", "late_close", "garbage"):
+        x, y = r["2024-25"][k], r["2026"][k]
+        d1, d2 = x["diff_vs_baseline"]["sequence - baseline"], y["diff_vs_baseline"]["sequence - baseline"]
+        rows.append([lab[k], f'{x["n_plays"]:,}', f4(x["log_loss"]["sequence"]), f4(x["log_loss"]["baseline"]),
+                     f"{d1[0]:+.3f} [{d1[1]:+.3f}, {d1[2]:+.3f}]", f"{d2[0]:+.3f} [{d2[1]:+.3f}, {d2[2]:+.3f}]"])
+    return ("<h3>Where the gain lives: by game leverage</h3>"
+            "<p>The same one-shot predictions, split by how close the game is, using nflfastR's no-market win probability as the reference, so the split does not depend on our own models. Descriptive only: it was computed after the final test and changes no selection.</p>"
+            + table(["plays", "n (2024–25)", "GRU", "hand-feature MLP", "GRU − MLP, 2024–25", "GRU − MLP, 2026"], rows)
+            + "<p><b>Reading it.</b> The whole gain is in competitive states, mostly before the 4th quarter, where knowing each team's and quarterback's strength matters. "
+              "<b>Late in close games our models are no better than the hand-feature model or nflfastR</b>, and in garbage time they are slightly underconfident (significantly so in 2026). "
+              "Late-game calibration and a home-field effect that can fade with the clock are being tested (D85).</p>"
+              '<p class="src">Source: <code>results/eval/final_leverage.json</code> (<code>scripts/final_leverage.py</code>, R42)</p>')
