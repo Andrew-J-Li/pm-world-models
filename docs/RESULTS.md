@@ -973,3 +973,25 @@ JEPA fold 2020 (readout, val only; `test` = None as required):
 - EMA + state: 0.4452
 - EMA + state with k ∈ {1, 2, 4}: 0.4436
 - References in the same fold: no-market features MLP 0.4814; small MLP + state 0.4412 (R35).
+
+## R37 (partial) — JEPA + team/QB state: the static-rating shortcut is real but mild (D72 item 4)
+
+Linear-probe R² of the frozen latent, validation, folds 2020 / 2021 (`results/jepa/ema_s*_cv202[01].json`):
+
+| JEPA | field position | down | score | Elo / team / QB (static) | WP probe |
+|---|---|---|---|---|---|
+| no state | 0.993 / 0.992 | 0.992 / 0.992 | 1.000 / 1.000 | – | 0.4796 / 0.4636 |
+| + state, k = 1…32 | 0.947 / 0.950 | 0.914 / 0.947 | 0.993 / 0.997 | 0.996–0.999 | 0.4454 / 0.4543 |
+| + state, k = 1, 2, 4 | 0.948 / 0.956 | 0.928 / 0.963 | 0.993 / 0.997 | 0.997–0.999 | 0.4436 / 0.4571 |
+
+**Findings:**
+- **Static inputs are encoded almost perfectly, and dynamic play state degrades:** field
+  position 0.99 → 0.95, down 0.99 → 0.91–0.96. This is the audit's predicted shortcut:
+  constant-within-game inputs are cheap to predict.
+- Short horizons recover part of the loss on down (+0.014 / +0.016).
+- Win probability still improves a lot with state (−0.03 in 2020).
+- Folds 2022–2023 are pending.
+
+**Ops note:** the per-fold "pack results" exec hung after the 2021 JEPA readout. An orphaned
+`colab exec` from the first failed GPU chain was still alive and was killed. The hung step
+was killed too, and the 2021 files were fetched directly. Nothing was lost.
