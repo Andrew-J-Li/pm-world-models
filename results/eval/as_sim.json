@@ -1,0 +1,208 @@
+{
+ "n_calibration_games": 24,
+ "n_scored_games": 25,
+ "sigma2_per_game_second": 5.565642941135782e-05,
+ "A_per_second": 0.005555914415085651,
+ "k_per_dollar": 68.55513134154113,
+ "inventory_cap": 20,
+ "policies": {
+  "touch (inventory cap only)": {
+   "fills_per_game": 92.68,
+   "mean_abs_inventory": 6.536808826348713,
+   "max_abs_inventory": 20,
+   "markout_60s_per_fill": [
+    -0.5962451445835132,
+    -0.906233780151308,
+    -0.2946437043106355
+   ],
+   "profit_per_game_settled": [
+    -34.59999999999994,
+    -235.53400000000008,
+    172.10499999999982
+   ],
+   "profit_per_game_marked": [
+    -36.65999999999994,
+    -230.745,
+    159.15599999999986
+   ],
+   "sd_game_profit_settled": 538.581024545054,
+   "sd_game_profit_marked": 520.7440392361683
+  },
+  "AS, mid, gamma 0.01": {
+   "fills_per_game": 10.6,
+   "mean_abs_inventory": 0.5747125418046831,
+   "max_abs_inventory": 7,
+   "markout_60s_per_fill": [
+    -0.6867924528301889,
+    -1.5943405698264757,
+    0.1612953315968742
+   ],
+   "profit_per_game_settled": [
+    -0.24000000000000227,
+    -42.929000000000016,
+    44.40799999999995
+   ],
+   "profit_per_game_marked": [
+    -0.019999999999997017,
+    -40.96500000000001,
+    43.024999999999984
+   ],
+   "sd_game_profit_settled": 112.62016870880633,
+   "sd_game_profit_marked": 108.15225194141823
+  },
+  "AS, mid, gamma 0.03": {
+   "fills_per_game": 9.64,
+   "mean_abs_inventory": 0.41244897691866667,
+   "max_abs_inventory": 8,
+   "markout_60s_per_fill": [
+    -0.5560165975103738,
+    -1.4548137204522102,
+    0.25215269277845637
+   ],
+   "profit_per_game_settled": [
+    3.679999999999999,
+    -27.081,
+    42.400999999999996
+   ],
+   "profit_per_game_marked": [
+    3.8599999999999977,
+    -25.38050000000001,
+    41.07999999999999
+   ],
+   "sd_game_profit_settled": 88.17424567298549,
+   "sd_game_profit_marked": 84.44175744263023
+  },
+  "AS, mid, gamma 0.1": {
+   "fills_per_game": 8.68,
+   "mean_abs_inventory": 0.28658033830290414,
+   "max_abs_inventory": 6,
+   "markout_60s_per_fill": [
+    -0.9493087557603689,
+    -2.0381402954959644,
+    0.002583600982429008
+   ],
+   "profit_per_game_settled": [
+    4.440000000000003,
+    -19.401999999999997,
+    31.723999999999975
+   ],
+   "profit_per_game_marked": [
+    4.740000000000005,
+    -17.922499999999996,
+    30.980999999999995
+   ],
+   "sd_game_profit_settled": 63.488002016128995,
+   "sd_game_profit_marked": 60.423525219900895
+  },
+  "AS, mid, gamma 0.3": {
+   "fills_per_game": 6.44,
+   "mean_abs_inventory": 0.09132519542742665,
+   "max_abs_inventory": 6,
+   "markout_60s_per_fill": [
+    -0.7639751552795033,
+    -2.065103173226981,
+    0.3410597826086951
+   ],
+   "profit_per_game_settled": [
+    -1.520000000000001,
+    -27.324,
+    26.891999999999932
+   ],
+   "profit_per_game_marked": [
+    -0.9400000000000023,
+    -25.645,
+    26.470499999999944
+   ],
+   "sd_game_profit_settled": 68.12583650862572,
+   "sd_game_profit_marked": 65.47737319104975
+  },
+  "AS continuous, mid, gamma 0.1": {
+   "fills_per_game": 101.68,
+   "mean_abs_inventory": 0.58867373463019,
+   "max_abs_inventory": 13,
+   "markout_60s_per_fill": [
+    -1.1374901652242329,
+    -1.6014080827449853,
+    -0.6974792074604174
+   ],
+   "profit_per_game_settled": [
+    -93.04000000000002,
+    -154.20300000000003,
+    -39.359
+   ],
+   "profit_per_game_marked": [
+    -89.84000000000002,
+    -149.2005,
+    -38.19200000000004
+   ],
+   "sd_game_profit_settled": 150.3932126128038,
+   "sd_game_profit_marked": 145.63397405825336
+  },
+  "touch continuous": {
+   "fills_per_game": 557.48,
+   "mean_abs_inventory": 11.899697760699732,
+   "max_abs_inventory": 20,
+   "markout_60s_per_fill": [
+    -0.6892444572002583,
+    -0.8061319964872478,
+    -0.5742752294882076
+   ],
+   "profit_per_game_settled": [
+    -325.96000000000043,
+    -523.2070000000006,
+    -107.9890000000006
+   ],
+   "profit_per_game_marked": [
+    -318.46000000000043,
+    -511.51400000000046,
+    -107.8830000000006
+   ],
+   "sd_game_profit_settled": 541.7133175398218,
+   "sd_game_profit_marked": 528.8726863811363
+  },
+  "AS, model fair, gamma 0.03": {
+   "fills_per_game": 32.72,
+   "mean_abs_inventory": 5.592111495232489,
+   "max_abs_inventory": 20,
+   "markout_60s_per_fill": [
+    1.0654034229828855,
+    0.11920989246963241,
+    2.080544193986821
+   ],
+   "profit_per_game_settled": [
+    54.28,
+    -123.60399999999993,
+    226.3019999999998
+   ],
+   "profit_per_game_marked": [
+    47.44000000000001,
+    -126.88749999999997,
+    216.18149999999991
+   ],
+   "sd_game_profit_settled": 467.8069276956039,
+   "sd_game_profit_marked": 453.1796844519842
+  },
+  "AS, model fair, gamma 0.1": {
+   "fills_per_game": 27.32,
+   "mean_abs_inventory": 2.7449775764001743,
+   "max_abs_inventory": 20,
+   "markout_60s_per_fill": [
+    1.1405563689604687,
+    0.029351243268926634,
+    2.4128847471094304
+   ],
+   "profit_per_game_settled": [
+    63.88,
+    -56.36,
+    184.09399999999994
+   ],
+   "profit_per_game_marked": [
+    54.06000000000002,
+    -61.66699999999998,
+    169.06949999999983
+   ],
+   "sd_game_profit_settled": 317.73452063003793,
+   "sd_game_profit_marked": 305.25524794833586
+  }
+ }
+}

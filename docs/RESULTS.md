@@ -1585,3 +1585,41 @@ sample of liquid settled markets (≥ 2,000 contracts traded): 7,949 markets, 20
 
 **Reading:** the liquid part of these markets is as tightly made as the game-winner market, and
 price levels are calibrated within what this sample can resolve.
+
+## R55 — Avellaneda–Stoikov market making and order-book imbalance on the tape (D98)
+
+`results/eval/as_sim.json` (`scripts/as_sim.py`), `results/eval/mm_imbalance.json`
+(`scripts/mm_imbalance.py`). Exact tape, 49 games. σ², A and k were estimated on the first 24
+games (by date); every policy was scored on the last 25. Inventory cap 20 contracts, one
+contract per quote, conservative fills, no fees.
+
+**Estimated parameters:**
+- σ² = 5.6e-5 per game second (sd 0.45 over a full game).
+- Fill rate per second by distance from the mid: 0.5¢ → 0.0051; 1.5¢ → 0.0015; 2.5¢ → 0.0008.
+- That gives k ≈ 69 per dollar, so the model's "2/k" spread term is about 2.9¢, wider than the
+  market's 1¢.
+
+| policy | fills/game | mean abs. inventory | 60 s markout per fill (¢) | profit/game, settled (¢) | sd of game profit (¢) |
+|---|---|---|---|---|---|
+| join the touch, between plays | 93 | 6.5 | −0.60 [−0.91, −0.29] | −35 [−236, +172] | 539 |
+| AS around the mid, γ = 0.03 | 10 | 0.4 | −0.56 [−1.45, +0.25] | +4 [−27, +42] | 88 |
+| AS around the mid, γ = 0.1 | 9 | 0.3 | −0.95 [−2.04, 0.00] | +4 [−19, +32] | 63 |
+| AS around the mid, never pulling quotes, γ = 0.1 | 102 | 0.6 | −1.14 [−1.60, −0.70] | −93 [−154, −39] | 150 |
+| join the touch, never pulling quotes | 557 | 11.9 | −0.69 [−0.81, −0.57] | −326 [−523, −108] | 542 |
+| AS around nflfastR Vegas WP, γ = 0.1 | 27 | 2.7 | +1.14 [+0.03, +2.41] | +64 [−56, +184] | 318 |
+
+- **Inventory control works as advertised.** AS cuts the spread of game profit by 5–9× vs joining
+  the touch.
+- **It does not create an edge.** Around the market mid, per-fill markouts stay negative and
+  profit is zero within noise.
+- **Never pulling quotes (the textbook setting) loses significantly.** The price moves in jumps
+  at each play, not as a diffusion.
+- **The only positive rows use nflfastR Vegas WP as the reference price.** That is the timing
+  effect of R53, not the quoting model.
+
+**Order-book imbalance** (I = bid size / (bid + ask size); 7,138 one-tick-spread windows):
+- It predicts the next move, as in other large-tick markets. corr(I, pre-snap mid move) = +0.22;
+  lowest quintile −0.29¢, highest +0.36¢.
+- A late joiner cannot monetise it under our fill rule. Quoting only on the heavy side still has
+  negative markouts (−0.55¢ at 10 s; −0.80¢ after the play), because we are filled only when the
+  level in front of us is swept.

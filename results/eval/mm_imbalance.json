@@ -1,0 +1,81 @@
+{
+ "n_windows": 7138,
+ "n_games": 49,
+ "corr_imbalance_vs_move_in_window": 0.21755931130966852,
+ "quintiles": [
+  {
+   "quintile": 1,
+   "mean_imbalance": 0.07616225463871061,
+   "mid_move_in_window_cents": -0.29236694677871145,
+   "n": 1428
+  },
+  {
+   "quintile": 2,
+   "mean_imbalance": 0.21725513537707558,
+   "mid_move_in_window_cents": -0.05290819901892077,
+   "n": 1427
+  },
+  {
+   "quintile": 3,
+   "mean_imbalance": 0.3353354739382953,
+   "mid_move_in_window_cents": -0.030112044817927137,
+   "n": 1428
+  },
+  {
+   "quintile": 4,
+   "mean_imbalance": 0.47482683333073666,
+   "mid_move_in_window_cents": 0.026278906797477235,
+   "n": 1427
+  },
+  {
+   "quintile": 5,
+   "mean_imbalance": 0.7782557095702447,
+   "mid_move_in_window_cents": 0.36169467787114845,
+   "n": 1428
+  }
+ ],
+ "policies": {
+  "both sides": {
+   "fills": 1735,
+   "fills_per_game": 35.40816326530612,
+   "markout_10s": [
+    -0.7051873198847263,
+    -0.798214342276877,
+    -0.6084660470424379
+   ],
+   "markout_after_play": [
+    -0.6864553314121036,
+    -0.8737699175681027,
+    -0.5090528792232812
+   ]
+  },
+  "with the imbalance": {
+   "fills": 252,
+   "fills_per_game": 5.142857142857143,
+   "markout_10s": [
+    -0.5456349206349206,
+    -0.8664217925668309,
+    -0.2720273303129457
+   ],
+   "markout_after_play": [
+    -0.8035714285714287,
+    -1.4298347613219096,
+    -0.2048668703622876
+   ]
+  },
+  "against the imbalance": {
+   "fills": 1004,
+   "fills_per_game": 20.489795918367346,
+   "markout_10s": [
+    -0.7006972111553783,
+    -0.7975962240643697,
+    -0.607969350599788
+   ],
+   "markout_after_play": [
+    -0.6543824701195217,
+    -0.8705123639781641,
+    -0.4213848500533282
+   ]
+  }
+ }
+}

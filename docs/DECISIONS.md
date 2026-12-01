@@ -1413,3 +1413,37 @@ Each needs the full market set and an untouched period before any conclusion.
 exact tape captured going forward (the archive stops on 2026-10-09) and a live data source.
 
 Research only; no orders are placed and nothing here is advice.
+
+## D98 — Which market-making model fits this market (2026-12-01, user question; R55)
+
+**The market:**
+- a binary contract;
+- the price jumps at scheduled moments (each snap) and is nearly flat in between;
+- the spread is pinned at one tick, with tens of thousands of contracts queued at the touch;
+- the flow right after each play is informed.
+
+**How the standard models fare:**
+- **Avellaneda–Stoikov / Guéant–Lehalle–Fernandez-Tapia** (diffusion price, uninformed Poisson
+  fills). The inventory skew is useful and cheap. The spread and no-adverse-selection parts do
+  not fit.
+- **Glosten–Milgrom / Kyle** (the spread is compensation for informed traders). This describes
+  the main loss here: about 0.6–0.8¢ per fill from being picked off. Its practical content is
+  *when* to quote: stay out during and just after plays.
+- **Large-tick / queue-reactive models** (Cont–de Larrard; Huang–Lehalle–Rosenbaum). These fit
+  the one-tick book. The imbalance signal exists here (R55), but its value depends on queue
+  position, which our tape cannot observe.
+- **Cartea–Jaimungal–Penalva-style control** with a short-term alpha and jumps. This is the
+  closest single framework. The alpha it would need is the post-play drift of R53, which
+  requires fast official results.
+
+**View for this project.** A sensible quoter here would combine:
+- adverse-selection timing (pull around plays);
+- queue and imbalance logic for which side to quote;
+- an AS-style inventory skew for risk;
+- the market's own mid as fair value.
+
+No choice of model removes the two binding constraints: information latency, and queue position
+in a one-tick book.
+
+**Decision.** No further market-making simulation unless new exact tape (with depth or trades)
+is captured.
