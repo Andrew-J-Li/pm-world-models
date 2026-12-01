@@ -42,8 +42,18 @@ def save(name, df, by_season=False):
 os.makedirs(os.path.join(OUT, "pbp"), exist_ok=True)
 pbp_info = {}
 for season in range(FIRST, LAST + 1):
-    df = nfl.load_pbp([season])
     path = os.path.join(OUT, "pbp", f"pbp_{season}.parquet")
+    df = None
+    for attempt in range(6):  # GitHub release downloads fail transiently (500s, truncated files): retry each season
+        try:
+            df = nfl.load_pbp([season])
+            break
+        except Exception as e:
+            print(f"pbp {season}: retry {attempt} after {e!r}"[:200], flush=True)
+            time.sleep(15 * (attempt + 1))
+    if df is None:
+        print(f"pbp {season}: FAILED", flush=True)
+        continue
     df.write_parquet(path)
     pbp_info[str(season)] = {"rows": df.height, "bytes": os.path.getsize(path)}
     print(f"pbp {season}: {df.height:,} rows", flush=True)
