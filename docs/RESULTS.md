@@ -926,3 +926,20 @@ idle and were reclaimed, and the CPU VM's submodel files went with them.
 - Results are pulled into the repo per fold.
 - Scripts: `scripts/colab_cpu_sub.ps1` (data + D73 submodels) and `scripts/colab_gpu_final.ps1`
   (data → D74 fold 2023 → round-15 sequence and JEPA folds → simple folds with submodels).
+
+## R35 (complete) — Offseason carryover (D74), 4 rolling folds: ⅔ stays
+
+`results/eval/mlp_state_carry_cv{2020..2023}.json`. Small MLP, mean of 3 seeds per fold.
+
+| carry | 2020 | 2021 | 2022 | 2023 | mean |
+|---|---|---|---|---|---|
+| ½ | 0.4400 | 0.4443 | 0.5290 | 0.4720 | 0.4713 |
+| ⅔ | 0.4412 | 0.4422 | 0.5295 | 0.4702 | 0.4708 |
+| ¾ | 0.4419 | 0.4412 | 0.5297 | 0.4692 | 0.4705 |
+| 1 | 0.4444 | 0.4372 | 0.5301 | 0.4680 | 0.4699 |
+| roster-fitted (≈0.43) | 0.4395 | 0.4453 | 0.5288 | 0.4729 | 0.4716 |
+
+- **Full carry vs ⅔:** per-fold differences +0.0032 / −0.0050 / +0.0006 / −0.0022. Mean −0.0009,
+  pooled SE ≈ 0.0018, so a tie. Per D74, **⅔ is kept**.
+- There is a weak hint that more carry helps in recent seasons (2021, 2023).
+- Roster continuity: no benefit (consistent with R34).
