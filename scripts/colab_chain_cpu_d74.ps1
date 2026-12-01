@@ -15,6 +15,6 @@ foreach ($v in @(@("0.5", "_qbg_c50"), @("0.75", "_qbg_c75"), @("1.0", "_qbg_c10
 Write-Output "STATES_DONE"
 foreach ($y in 2020, 2021, 2022, 2023) {
   colab restart-kernel -s cpu 2>&1 | Out-Null
-  colab exec -s cpu -f scripts\wp_gbm.py --timeout 0 @E --env "VAL_SEASON=$y" 2>&1 | Select-String "GBM|Error|Traceback"
+  colab exec -s cpu -f scripts\wp_gbm.py --timeout 0 @E --env "VAL_SEASON=$y" 2>&1 | Select-String "GBM|NONZERO|Error|Traceback"
 }
 Write-Output "CPU_CHAIN_DONE"

@@ -752,6 +752,10 @@ def main():
     if tex:
         tok_html, tok_script = STK.build(tex)
         body += tok_html
+    import site_elo as SEL
+    _er = jl(f"{R}/analysis/elo_river_2025.json")
+    if _er:
+        body += SEL.build(_er)
     if it:
         enc = [k for k in it if isinstance(it[k], dict) and "field_sweep" in it[k]]
         names = {"ema_s0_noplay_noteam_novegas_lam1.0_m0.996": "JEPA (EMA, no IDs, no market)", "sigreg_s0_noplay_noteam_novegas_lam1.0": "JEPA (SIGReg, no IDs, no market)", "rand_init_nomarket": "untrained control (no market)"}

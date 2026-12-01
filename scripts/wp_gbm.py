@@ -54,6 +54,10 @@ def main():
     inj = [c for c in J["train"].columns if c.startswith("_inj:")]
     px = [c for c in J["train"].columns if c.startswith("_px:")]
     y = {k: J[k]["label"].to_numpy() for k in J}
+    # D76: sparsity log, so "no signal" can be told apart from "too sparse to split at 2,000 per leaf"
+    nz = {c: int((J["train"][c] != 0).sum()) for c in inj + px}
+    print("NONZERO train rows per feature:", nz, "of", J["train"].height, flush=True)
+    rep["_nonzero_train_rows"] = nz
     rng = np.random.default_rng(0)
     sub = rng.choice(J["train"].height, min(1_000_000, J["train"].height), replace=False)
     params = dict(objective="binary", learning_rate=0.05, num_leaves=31, min_child_samples=2000, subsample=0.8,

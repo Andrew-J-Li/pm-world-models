@@ -769,3 +769,37 @@ game-level memorisation.
 - **Reading:** if injury or play calls help here but not in the MLPs, the information is real and
   the earlier losses were memorisation; that would argue for feeding them only through
   constrained models or the D73 submodels.
+
+**D76. Second audit: pool definitions and guardrails, recorded before any round-15 result.**
+1. **Pool bug fixed.** `window k=0` sees no play history, so it is not a sequence model. It is a
+   per-play network with S5 v2's recipe (multitask heads, flip augmentation, cosine LR,
+   previous-play outcome fields in token t).
+   - It moves to the **simple** pool, which now holds the per-play small MLP (± state,
+     ± submodels) and the per-play multitask+flip network (k = 0).
+   - The **sequence** pool keeps only models that consume history: window k = 1, GRU, and
+     transformers.
+   - Round 15 trains exactly the same models; only the pool labels change.
+   - Reason: on 2023, k=0 (0.4643) beats the small MLP + state (0.4699) by 0.0056, more than any
+     history effect (R27, R32). The transformer's edge over the MLP was the training recipe,
+     not sequence modelling. D71 now separates recipe gains (simple MLP vs k=0) from history
+     gains (k=0 vs sequence). D73's stacked MLP tests whether submodel supervision closes the
+     same gap.
+2. **D74 continuity is non-QB only.** Rushing + receiving yards; passing yards excluded. QB
+   state already follows the player, and passing yards double-count the passer. Continuity
+   applies to team ratings and Elo only. Changed before any D74 file was built.
+3. **D75 sparsity log.** Non-zero training rows per injury and extras feature are logged, so
+   "no signal" can be told apart from "too sparse to split with 2,000-play leaves".
+4. **D73 guardrails checked in code.** Submodel blocks split whole seasons (`np.array_split`
+   over sorted seasons), and no season or era indicator is an input.
+5. **D71 training window is identical for all three candidates.** Each trains on 1999–2022,
+   with early stopping and any readout or grid choice on 2023, 3 seeds (the Y=2023
+   rolling-fold configuration). No refit on 1999–2023, so no candidate gets a one-season
+   recency edge.
+6. **Notes for the write-up:**
+   - The 49-game tape slice scores higher than the 177-game candle sample (0.5457 vs 0.4669)
+     because it is different games: weeks 2–5 were harder for every model, e.g. nflfastR 0.553
+     on the same plays (R20). The timing check uses all timed plays with a fresh quote, which
+     is a slightly different filter from R20's 0.5489.
+   - nflfastR's xpass is built to be team-neutral: it is the baseline for Pass Rate Over
+     Expected. Our pre-snap submodel beats it mainly by adding causal team/QB tendencies, not
+     by out-engineering the situational model.

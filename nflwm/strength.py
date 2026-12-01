@@ -159,8 +159,10 @@ FRANCHISE = {"STL": "LA", "LAR": "LA", "SD": "LAC", "OAK": "LV", "JAC": "JAX", "
 
 
 def roster_continuity(base=None):
-    """D74: share of a team's previous-season scrimmage yards (passing + rushing + receiving) produced by
-    players on its week-1 roster this season. Needs weekly rosters (2002+). Team codes mapped to pbp's."""
+    """D74/D76: share of a team's previous-season NON-QB production (rushing + receiving yards) produced by
+    players on its week-1 roster this season. Passing yards are excluded: QB state already follows the player,
+    and passing yards would double-count the passer (they reappear as receiving yards). Needs weekly rosters
+    (2002+). Team codes mapped to pbp's."""
     import os as _os
     b = base or F.DRIVE_DIR
     ros = pl.read_parquet(_os.path.join(b, "rosters_weekly.parquet"), columns=["season", "week", "team", "gsis_id"]).drop_nulls()
@@ -168,7 +170,7 @@ def roster_continuity(base=None):
     wk1 = ros.filter(pl.col("week") == pl.col("week").min().over("season")).select("season", "team", pl.col("gsis_id").alias("pid")).unique()
     ps = pl.read_parquet(_os.path.join(b, "player_stats_week.parquet"))
     tcol = "team" if "team" in ps.columns else "recent_team"
-    ycols = [c for c in ("passing_yards", "rushing_yards", "receiving_yards") if c in ps.columns]
+    ycols = [c for c in ("rushing_yards", "receiving_yards") if c in ps.columns]
     ps = (ps.filter(pl.col("season_type") == "REG" if "season_type" in ps.columns else pl.lit(True))
           .select(pl.col("player_id").alias("pid"), "season", pl.col(tcol).replace(FRANCHISE).alias("team"),
                   pl.sum_horizontal([pl.col(c).fill_null(0) for c in ycols]).alias("yds"))
