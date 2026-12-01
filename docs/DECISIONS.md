@@ -803,3 +803,24 @@ game-level memorisation.
    - nflfastR's xpass is built to be team-neutral: it is the baseline for Pass Rate Over
      Expected. Our pre-snap submodel beats it mainly by adding causal team/QB tendencies, not
      by out-engineering the situational model.
+
+**D78. Final test: exact procedure, recorded before training the final models.**
+- **Candidates (R39):**
+  - simple: per-play network (window k=0)
+  - sequence: GRU 2×256
+  - JEPA: EMA + `_qbg` state, horizons {1, 2, 4}, frozen + tuned-MLP readout
+  - comparator: the no-market hand-feature MLP
+- **Training:** each trained 3× (seeds 0–2) on 1999–2022, with early stopping and the readout or
+  grid choice on 2023 (identical window for all, D76). The prediction is the mean of the 3 seeds;
+  per-seed log losses are reported.
+- **Plays:** inner join on (game_id, play_id) across all predictors and nflfastR WP/Vegas WP, so
+  every row is scored on the same plays.
+- **Splits:** 2024–25 (primary; disclosed as adaptively exposed) and 2026 weeks 1–12
+  (prospective, never used).
+- **Tests:** 6 comparisons per split. Each candidate vs the comparator, plus
+  sequence−simple, JEPA−simple and JEPA−sequence. Paired game bootstrap, 2,000 resamples;
+  two-sided p = 2·min(P(Δ≤0), P(Δ≥0)); Holm at α = 0.05 within each split.
+- **Descriptive only:** nflfastR WP and Vegas WP on the same plays. Markets are added afterwards
+  from the saved per-play predictions, on identical plays.
+- **Run once.** Script: `scripts/eval_final.py`; output: `results/eval/final_test.json`,
+  `final_preds_{2024-25,2026}.parquet`.
