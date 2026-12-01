@@ -812,3 +812,21 @@ a new CPU session; the base `xstate_*` files came from the earlier session. Befo
 concluding, verify that the 16 shared features are identical across the files, so the
 comparison is not confounded by the pipeline. The round-13 MLP comparison (base / +injury /
 +extras, identical plays) is an independent check. Status: not adopted, pending that check.
+
+## R31 — Strictly pre-snap submodels (D73), main fold (train 1999–2022, held-out 2023)
+
+`results/eval/subfeatures_main.json` (`scripts/subfeatures.py`). Inputs exclude every play-t
+field, enforced by assertion.
+
+| submodel | 2023 held-out | reference |
+|---|---|---|
+| pass probability | log loss 0.5591, accuracy 70.0% (n = 35,606) | nflfastR xpass 0.5645 / 69.6%; situation-only trees 0.5640 / 69.2% (R28, n = 35,474) |
+| series converts | log loss 0.5993, accuracy 68.3% | – |
+| drive result (5 classes) | log loss 1.137 | – |
+| yards on play t | R² 0.023 | – |
+
+**Finding:** with no formation information, our pass probability beats nflfastR's model.
+The gain comes from the previous play and current team/QB strength.
+
+Out-of-fold features are written for training seasons (4 season blocks) and held-out features
+for 2023–2026. The 2020–22 folds are being built for the D72 rolling selection.
